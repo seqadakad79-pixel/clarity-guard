@@ -675,7 +675,7 @@ class MainActivity : Activity() {
         root.addView(featureRow(
             featureCard(R.drawable.ic_dg_update, "#DBEAFE",
                 "Update",
-                if (upd != null) upd.first + " available" else "v3.4",
+                if (upd != null) upd.first + " available" else "v3.5",
                 "#2563EB") {
                 if (upd != null) Updater.startUpdate(this)
                 else {
@@ -807,8 +807,9 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     toast(
                         if (ok) "Request sent. Admin will review."
-                        else "Request failed (" +
-                            AdminApi.lastError + "). Call/WhatsApp " +
+                        else "Request failed: " +
+                            AdminApi.errorText() +
+                            ". Call/WhatsApp " +
                             AdminApi.ADMIN_PHONE_DISPLAY
                     )
                 }
@@ -990,7 +991,7 @@ class MainActivity : Activity() {
 
     private fun diagnosticsLine(): String {
         val acc = if (Util.accessibilityEnabled(this)) "ON" else "OFF"
-        return "v3.4  •  Accessibility $acc  •  Blocked " +
+        return "v3.5  •  Accessibility $acc  •  Blocked " +
             Prefs.escapeCount(this) +
             (if (Prefs.lastError(this).isEmpty()) ""
              else "  •  " + Prefs.lastError(this))

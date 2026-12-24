@@ -67,6 +67,26 @@ object AdminApi {
     @Volatile var lastError: String = ""
         private set
     @Volatile private var challengeCookie: String = ""
+    // v3.5: ALL requests serialized on one lock. Before, prewarm
+    // + 30s admin poll + heartbeat + unlock ran on separate
+    // threads sharing challengeCookie/lastError: a poll could
+    // overwrite the cookie mid-unlock or set lastError after a
+    // successful unlock, and parallel challenge solves raced.
+    private val requestLock = Any()
+    @Volatile private var unlockInFlight = false
+
+    /** Distinct, user-readable failure (v3.5): the toast must say
+     *  WHAT failed, not a bare "failed". */
+    fun errorText(): String = when {
+        lastError == "no-internet" -> "No internet connection"
+        lastError == "timeout" -> "Server timeout, try again"
+        lastError == "ssl" -> "Secure connection failed"
+        lastError == "challenge" -> "Server check failed, try again"
+        lastError.startsWith("http-") ->
+            "Server error " + lastError.removePrefix("http-")
+        lastError.isEmpty() -> "Network error"
+        else -> lastError
+    }
 
     private fun hexBytes(hex: String): ByteArray =
         ByteArray(hex.length / 2) {
@@ -119,9 +139,11 @@ object AdminApi {
         val app = ctx.applicationContext
         Thread {
             try {
+                if (unlockInFlight) return@Thread
                 loadCookie(app)
                 get(app, "/status.php?device_id=" +
-                    URLEncoder.encode(deviceId(app), "UTF-8"))
+                    URLEncoder.encode(deviceId(app), "UTF-8"),
+                    timeoutMs = 8_000)
             } catch (e: Exception) {
             }
         }.start()
@@ -129,16 +151,25 @@ object AdminApi {
 
     private fun request(
         ctx: Context, method: String, path: String,
-        body: JSONObject?
-    ): JSONObject? {
+        body: JSONObject?, timeoutMs: Int = 30_000
+    ): JSONObject? = synchronized(requestLock) {
         loadCookie(ctx)
+        // v3.5, verified live against the panel 2026-12-25:
+        // cookie-only POST works, cookie+?i=1 POST also works.
+        // Order: (1) as-is with saved cookie, (2) fresh solved
+        // cookie, still clean URL, (3) solved cookie + ?i=1
+        // (the browser reload form), (4) one IO retry.
         var url = ADMIN_API_BASE + path
-        repeat(4) { attempt ->
+        var challengeRetries = 0
+        var ioRetries = 0
+        var attempt = 0
+        while (attempt < 5) {
+            attempt++
             val conn = URL(url).openConnection() as HttpURLConnection
             try {
                 conn.requestMethod = method
-                conn.connectTimeout = 30_000
-                conn.readTimeout = 30_000
+                conn.connectTimeout = timeoutMs
+                conn.readTimeout = timeoutMs
                 conn.instanceFollowRedirects = false
                 conn.setRequestProperty(
                     "User-Agent",
@@ -151,12 +182,12 @@ object AdminApi {
                     conn.setRequestProperty("Cookie", challengeCookie)
                 }
                 if (body != null) {
+                    val bytes = body.toString().toByteArray()
                     conn.doOutput = true
+                    conn.setFixedLengthStreamingMode(bytes.size)
                     conn.setRequestProperty(
                         "Content-Type", "application/json")
-                    conn.outputStream.use {
-                        it.write(body.toString().toByteArray())
-                    }
+                    conn.outputStream.use { it.write(bytes) }
                 }
                 val code = conn.responseCode
                 val stream = if (code in 200..399) conn.inputStream
@@ -165,58 +196,83 @@ object AdminApi {
                 if (text.contains("slowAES.decrypt") ||
                     text.contains("/aes.js")) {
                     val solved = solveChallenge(text)
-                    if (solved != null && attempt < 3) {
+                    challengeRetries++
+                    if (solved != null && challengeRetries <= 2) {
                         challengeCookie = solved
                         Prefs.setChallengeCookie(ctx, solved)
-                        url = ADMIN_API_BASE + path +
+                        url = if (challengeRetries == 1)
+                            ADMIN_API_BASE + path
+                        else ADMIN_API_BASE + path +
                             (if (path.contains("?")) "&i=1" else "?i=1")
-                        return@repeat
+                        continue
                     }
                     lastError = "challenge"
-                    return null
+                    Prefs.recordDiag(ctx, "admin $path challenge x" +
+                        challengeRetries)
+                    return@synchronized null
                 }
                 if (code in 300..399) {
                     val loc = conn.getHeaderField("Location")
-                    if (loc != null && attempt < 3) {
+                    if (loc != null && attempt < 4) {
+                        // Keep method+body (InfinityFree reload
+                        // redirect must not drop the POST).
                         url = if (loc.startsWith("http")) loc
                               else "https://dangerguard." +
                                   "infinityfreeapp.com" + loc
-                        return@repeat
+                        continue
                     }
+                    lastError = "http-$code"
+                    Prefs.recordDiag(ctx,
+                        "admin $path redirect $code")
+                    return@synchronized null
                 }
                 if (code !in 200..299) {
-                    lastError = "HTTP $code"
-                    return null
+                    lastError = "http-$code"
+                    Prefs.recordDiag(ctx, "admin $path HTTP $code")
+                    return@synchronized null
                 }
                 val json = if (text.isBlank()) JSONObject()
                            else JSONObject(text)
                 if (!json.optBoolean("ok", true)) {
                     lastError = json.optString("error", "server")
-                    return null
+                    Prefs.recordDiag(ctx,
+                        "admin $path server: $lastError")
+                    return@synchronized null
                 }
                 lastError = ""
-                return json
+                return@synchronized json
             } catch (e: Exception) {
-                lastError = e.javaClass.simpleName
-                if (attempt == 3) return null
-                // Backoff before retry (timeout/IO errors).
+                lastError = when (e) {
+                    is java.net.UnknownHostException -> "no-internet"
+                    is java.net.SocketTimeoutException -> "timeout"
+                    is javax.net.ssl.SSLException -> "ssl"
+                    is java.net.ConnectException -> "no-internet"
+                    else -> e.javaClass.simpleName
+                }
+                Prefs.recordDiag(ctx, "admin $path attempt " +
+                    attempt + " " + lastError + ": " +
+                    (e.message ?: ""))
+                ioRetries++
+                if (ioRetries > 1) return@synchronized null
                 try {
-                    Thread.sleep(1_000L * (attempt + 1))
+                    Thread.sleep(1_000L)
                 } catch (ignored: Exception) {
                 }
             } finally {
                 conn.disconnect()
             }
         }
-        return null
+        if (lastError.isEmpty()) lastError = "challenge"
+        null
     }
 
     private fun post(
         ctx: Context, path: String, body: JSONObject
     ): JSONObject? = request(ctx, "POST", path, body)
 
-    private fun get(ctx: Context, path: String): JSONObject? =
-        request(ctx, "GET", path, null)
+    private fun get(
+        ctx: Context, path: String, timeoutMs: Int = 30_000
+    ): JSONObject? = request(ctx, "GET", path, null, timeoutMs)
 
     /** Register/refresh user info. Callback on background thread. */
     fun registerAsync(ctx: Context, done: ((Boolean) -> Unit)? = null) {
@@ -269,6 +325,7 @@ object AdminApi {
      */
     fun unlockRequestAsync(ctx: Context, done: (Boolean) -> Unit) {
         val app = ctx.applicationContext
+        unlockInFlight = true
         Thread {
             val ok = try {
                 // v3.2: unlock FIRST (panel auto-creates the
@@ -299,6 +356,7 @@ object AdminApi {
             } catch (e: Exception) {
                 false
             }
+            unlockInFlight = false
             done(ok)
         }.start()
     }
@@ -312,9 +370,12 @@ object AdminApi {
         val app = ctx.applicationContext
         Thread {
             val unlock = try {
-                val q = URLEncoder.encode(deviceId(app), "UTF-8")
-                get(app, "/status.php?device_id=$q")?.optBoolean("unlock", false)
-                    ?: false
+                if (unlockInFlight) false else {
+                    val q = URLEncoder.encode(deviceId(app), "UTF-8")
+                    get(app, "/status.php?device_id=$q",
+                        timeoutMs = 8_000)
+                        ?.optBoolean("unlock", false) ?: false
+                }
             } catch (e: Exception) {
                 false
             }

@@ -318,6 +318,11 @@ object Prefs {
                 .apply()
         } catch (ignored: Exception) {}
     }
+    fun recordDiag(ctx: Context, msg: String) {
+        try {
+            prefs(ctx).edit().putString("diag_error", msg).apply()
+        } catch (ignored: Exception) {}
+    }
     fun lastError(ctx: Context): String =
         prefs(ctx).getString("diag_error", "") ?: ""
 }
