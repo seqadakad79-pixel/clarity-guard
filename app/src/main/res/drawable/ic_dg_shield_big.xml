@@ -1,6 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Original Flaticon-style colorful sticker icon (v3.1), drawn in-house, no copied assets. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
-<path android:fillColor="#1E3A8A" android:fillAlpha="0.15" android:pathData="M14,58 a18,3.4 0 1,0 36,0 a18,3.4 0 1,0 -36,0"/>
-<path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M32,5 L50,11 V28 C50,42 42,52 32,58 C22,52 14,42 14,28 V11 Z"/><path android:pathData="M32,5 L50,11 V28 C50,42 42,52 32,58 C22,52 14,42 14,28 V11 Z"><aapt:attr name="android:fillColor"><gradient android:startX="8" android:startY="6" android:endX="56" android:endY="58" android:type="linear"><item android:offset="0" android:color="#60A5FA"/><item android:offset="1" android:color="#1D4ED8"/></gradient></aapt:attr></path><path android:pathData="M32,10 L45,14.5 V28 C45,38.5 39.5,46.5 32,51 C24.5,46.5 19,38.5 19,28 V14.5 Z"><aapt:attr name="android:fillColor"><gradient android:startX="8" android:startY="6" android:endX="56" android:endY="58" android:type="linear"><item android:offset="0" android:color="#38BDF8"/><item android:offset="1" android:color="#2563EB"/></gradient></aapt:attr></path><path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M23,31 l6,6 l12,-14"/><path android:fillColor="#FFFFFF" android:fillAlpha="0.35" android:pathData="M18,15 C24,11 36,10 45,14 C37,16 26,19 20,23 C18,20 17.5,17 18,15 Z"/><path android:fillColor="#00000000" android:strokeColor="#22D3EE" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10,42 C22,50 44,50 55,40"/><path android:fillColor="#FACC15" android:pathData="M54,7 L55.6,10.4 L59,12 L55.6,13.6 L54,17 L52.4,13.6 L49,12 L52.4,10.4 Z"/><path android:fillColor="#F472B6" android:pathData="M10,20.0 L11.280000000000001,22.72 L14.0,24 L11.280000000000001,25.28 L10,28.0 L8.719999999999999,25.28 L6.0,24 L8.719999999999999,22.72 Z"/><path android:fillColor="#FACC15" android:pathData="M49.6,34 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0"/>
+<!-- Danger Guard logo v3.3: setup-video design, drawn in-house. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- blue-purple gradient rounded square (setup-video logo) -->
+    <path android:pathData="M30,6 H78 Q102,6 102,30 V78 Q102,102 78,102 H30 Q6,102 6,78 V30 Q6,6 30,6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="6" android:startY="6" android:endX="102" android:endY="102" android:type="linear">
+                <item android:offset="0" android:color="#00C2FF"/>
+                <item android:offset="0.45" android:color="#2563EB"/>
+                <item android:offset="1" android:color="#7C3AED"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- white shield outline -->
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M54,20 L77,29 V51 C77,68 67,80 54,88 C41,80 31,68 31,51 V29 Z"/>
+    <!-- padlock -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M45,52 V44 a9,9 0 0,1 18,0 v8"/>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M41,52 h26 a3,3 0 0,1 3,3 v15 a3,3 0 0,1 -3,3 H41 a3,3 0 0,1 -3,-3 V55 a3,3 0 0,1 3,-3 Z"/>
+    <path android:fillColor="#2563EB"
+        android:pathData="M54,58 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0 M52.4,60.4 h3.2 l1,7 h-5.2 Z"/>
+    <!-- swoosh across the shield -->
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.95"
+        android:pathData="M16,64 C36,82 70,80 94,48 C76,86 38,90 16,74 Z"/>
+    <path android:fillColor="#22D3EE" android:fillAlpha="0.85"
+        android:pathData="M20,72 C40,86 68,84 88,60 C70,90 40,92 20,80 Z"/>
 </vector>

@@ -63,7 +63,15 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(10), dp(16), dp(18))
         }
         scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#F7F9FC"))
+            // v3.3 setup-video design: light blue-white home.
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#F2F8FF"),
+                    Color.parseColor("#EAF2FF"),
+                    Color.parseColor("#F3EFFF")
+                )
+            )
             isFillViewport = true
             addView(root)
             layoutParams = LinearLayout.LayoutParams(
@@ -79,7 +87,7 @@ class MainActivity : Activity() {
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F7F9FC"))
+            setBackgroundColor(Color.parseColor("#EEF5FF"))
             addView(scroll)
             addView(bottomNav)
         })
@@ -195,9 +203,9 @@ class MainActivity : Activity() {
         setPadding(dp(16), dp(14), dp(16), dp(14))
         elevation = dp(3).toFloat()
         background = GradientDrawable().apply {
-            cornerRadius = dp(20).toFloat()
+            cornerRadius = dp(24).toFloat()
             setColor(Color.WHITE)
-            setStroke(dp(1), Color.parseColor("#E3E8F2"))
+            setStroke(dp(1), Color.parseColor("#BFDBFE"))
         }
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -234,14 +242,15 @@ class MainActivity : Activity() {
             background = if (primary) GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(
-                    Color.parseColor("#2E7CF6"),
-                    Color.parseColor("#1D4ED8")
+                    Color.parseColor("#0EA5E9"),
+                    Color.parseColor("#2563EB"),
+                    Color.parseColor("#7C3AED")
                 )
-            ).apply { cornerRadius = dp(24).toFloat() }
+            ).apply { cornerRadius = dp(18).toFloat() }
             else GradientDrawable().apply {
-                cornerRadius = dp(24).toFloat()
-                setColor(Color.parseColor("#EFF6FF"))
-                setStroke(dp(1), Color.parseColor("#BFDBFE"))
+                cornerRadius = dp(18).toFloat()
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.parseColor("#60A5FA"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
@@ -280,21 +289,32 @@ class MainActivity : Activity() {
     }
 
     private fun header(): View {
+        // v3.3 setup-video header: gradient shield logo,
+        // "Danger" black + "Guard" blue, slogan under it.
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(4), 0, dp(10))
         }
         row.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher_foreground)
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+            setImageResource(R.drawable.ic_dg_logo)
+            layoutParams = LinearLayout.LayoutParams(dp(54), dp(54))
         })
-        row.addView(label("Danger", 24f, bold = true,
-            color = Color.parseColor("#1D6FF2")).apply {
-            setPadding(dp(8), 0, 0, 0)
-        })
-        row.addView(label(" Guard", 24f, bold = true,
-            color = Color.parseColor("#7FB3F7")))
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, 0, 0)
+        }
+        val nameRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        nameRow.addView(label("Danger", 25f, bold = true,
+            color = Color.parseColor("#0B1220")))
+        nameRow.addView(label(" Guard", 25f, bold = true,
+            color = Color.parseColor("#2563EB")))
+        titles.addView(nameRow)
+        titles.addView(label("Stay Focus Your Goal", 13f,
+            color = Color.parseColor("#475569")))
+        row.addView(titles)
         row.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
         })
@@ -303,7 +323,8 @@ class MainActivity : Activity() {
             setPadding(dp(9), dp(9), dp(9), dp(9))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#EEF2F7"))
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.parseColor("#BFDBFE"))
             }
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
             isClickable = true
@@ -372,12 +393,12 @@ class MainActivity : Activity() {
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(
-                    Color.parseColor("#EFF6FF"),
-                    Color.parseColor("#F5F3FF")
+                    Color.parseColor("#DBEAFE"),
+                    Color.parseColor("#EDE9FE")
                 )
             ).apply {
                 cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), Color.parseColor("#DCE6F5"))
+                setStroke(dp(1), Color.parseColor("#93C5FD"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -420,10 +441,11 @@ class MainActivity : Activity() {
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(
-                    Color.parseColor("#2E7CF6"),
-                    Color.parseColor("#1D4ED8")
+                    Color.parseColor("#0EA5E9"),
+                    Color.parseColor("#2563EB"),
+                    Color.parseColor("#7C3AED")
                 )
-            ).apply { cornerRadius = dp(24).toFloat() }
+            ).apply { cornerRadius = dp(18).toFloat() }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)
             ).apply {
@@ -511,7 +533,7 @@ class MainActivity : Activity() {
             background = GradientDrawable().apply {
                 cornerRadius = dp(22).toFloat()
                 setColor(Color.WHITE)
-                setStroke(dp(1), Color.parseColor("#E3E8F2"))
+                setStroke(dp(1), Color.parseColor("#BFDBFE"))
             }
             layoutParams = LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -571,7 +593,8 @@ class MainActivity : Activity() {
                 background = GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
                     intArrayOf(
-                        Color.parseColor("#2E7CF6"),
+                        Color.parseColor("#0EA5E9"),
+                        Color.parseColor("#2563EB"),
                         Color.parseColor("#7C3AED")
                     )
                 ).apply { cornerRadius = dp(20).toFloat() }
@@ -652,7 +675,7 @@ class MainActivity : Activity() {
         root.addView(featureRow(
             featureCard(R.drawable.ic_dg_update, "#DBEAFE",
                 "Update",
-                if (upd != null) upd.first + " available" else "v3.2",
+                if (upd != null) upd.first + " available" else "v3.3",
                 "#2563EB") {
                 if (upd != null) Updater.startUpdate(this)
                 else {
@@ -709,14 +732,15 @@ class MainActivity : Activity() {
                     GradientDrawable(
                         GradientDrawable.Orientation.LEFT_RIGHT,
                         intArrayOf(
-                            Color.parseColor("#2E7CF6"),
-                            Color.parseColor("#1D4ED8")
+                            Color.parseColor("#0EA5E9"),
+                            Color.parseColor("#2563EB"),
+                            Color.parseColor("#7C3AED")
                         )
                     ).apply { cornerRadius = dp(16).toFloat() }
                 else GradientDrawable().apply {
                     cornerRadius = dp(16).toFloat()
-                    setColor(Color.parseColor("#EFF6FF"))
-                    setStroke(dp(1), Color.parseColor("#BFDBFE"))
+                    setColor(Color.WHITE)
+                    setStroke(dp(1), Color.parseColor("#60A5FA"))
                 }
                 setTextColor(
                     if (durationMinutes == mins) Color.WHITE
@@ -734,9 +758,9 @@ class MainActivity : Activity() {
             setTextColor(Color.parseColor("#111827"))
             setHintTextColor(Color.parseColor("#9CA3AF"))
             background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(Color.parseColor("#F8FAFC"))
-                setStroke(dp(1), Color.parseColor("#DCE6F5"))
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.parseColor("#2F80ED"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -921,7 +945,7 @@ class MainActivity : Activity() {
                 setPadding(dp(4), dp(5), dp(4), dp(4))
                 background = if (selected) GradientDrawable().apply {
                     cornerRadius = dp(22).toFloat()
-                    setColor(Color.parseColor("#EFF4FF"))
+                    setColor(Color.parseColor("#E0EAFF"))
                 } else null
                 layoutParams = LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -936,8 +960,8 @@ class MainActivity : Activity() {
             })
             item.addView(label(text, 11f, bold = selected,
                 color = if (selected)
-                    Color.parseColor("#111827")
-                else Color.parseColor("#2563EB")).apply {
+                    Color.parseColor("#2563EB")
+                else Color.parseColor("#64748B")).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(1), 0, 0)
             })
@@ -966,7 +990,7 @@ class MainActivity : Activity() {
 
     private fun diagnosticsLine(): String {
         val acc = if (Util.accessibilityEnabled(this)) "ON" else "OFF"
-        return "v3.2  •  Accessibility $acc  •  Blocked " +
+        return "v3.3  •  Accessibility $acc  •  Blocked " +
             Prefs.escapeCount(this) +
             (if (Prefs.lastError(this).isEmpty()) ""
              else "  •  " + Prefs.lastError(this))
@@ -1027,27 +1051,91 @@ class MainActivity : Activity() {
 
     /** Name + phone registration (v2.6). Skip allowed first time. */
     private fun userInfoDialog(firstTime: Boolean) {
+        // v3.3: setup-video frame design - logo, Danger(black)
+        // Guard(blue), slogan, white card inputs with blue
+        // outline. English UI (Bangla was video captions only).
+        fun input(hintText: String, value: String, phone: Boolean) =
+            EditText(this).apply {
+                hint = hintText
+                setText(value)
+                if (phone) inputType = InputType.TYPE_CLASS_PHONE
+                textSize = 16f
+                setTextColor(Color.parseColor("#0B1220"))
+                setHintTextColor(Color.parseColor("#94A3B8"))
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(Color.WHITE)
+                    setStroke(dp(1), Color.parseColor("#2F80ED"))
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, dp(4), 0, dp(10)) }
+            }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 8)
-        }
-        val etName = EditText(this).apply {
-            hint = "Your name"
-            setText(Prefs.userName(this@MainActivity))
-        }
-        val etPhone = EditText(this).apply {
-            hint = "Your phone number"
-            inputType = InputType.TYPE_CLASS_PHONE
-            setText(Prefs.userPhone(this@MainActivity))
-        }
-        box.addView(etName)
-        box.addView(etPhone)
-        val builder = AlertDialog.Builder(this)
-            .setTitle("Your Information")
-            .setMessage(
-                "Admin uses this to identify your unlock requests. " +
-                    "Device code: " + AdminApi.deviceCode(this)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(18), dp(24), dp(6))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#F2F8FF"),
+                    Color.parseColor("#EEF4FF")
+                )
             )
+        }
+        box.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_dg_logo)
+            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76))
+        })
+        val nameRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        }
+        nameRow.addView(label("Danger", 24f, bold = true,
+            color = Color.parseColor("#0B1220")))
+        nameRow.addView(label(" Guard", 24f, bold = true,
+            color = Color.parseColor("#2563EB")))
+        box.addView(nameRow)
+        box.addView(label("Stay Focus Your Goal", 13f,
+            color = Color.parseColor("#475569")).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(14))
+        })
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(6))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(20).toFloat()
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.parseColor("#BFDBFE"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        form.addView(label("Your name", 13f,
+            color = Color.parseColor("#475569")))
+        val etName = input("Your name", Prefs.userName(this), false)
+        form.addView(etName)
+        form.addView(label("Mobile number", 13f,
+            color = Color.parseColor("#475569")))
+        val etPhone = input(
+            "Mobile number", Prefs.userPhone(this), true
+        )
+        form.addView(etPhone)
+        box.addView(form)
+        box.addView(label(
+            "Device code: " + AdminApi.deviceCode(this), 11f,
+            color = Color.parseColor("#94A3B8")
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        })
+        val builder = AlertDialog.Builder(this)
             .setView(box)
             .setPositiveButton("Save") { _, _ ->
                 Prefs.setUserInfo(
@@ -1075,6 +1163,15 @@ class MainActivity : Activity() {
             hint = if (setNew) "New PIN (4+ digits)" else "Enter PIN"
             inputType = InputType.TYPE_CLASS_NUMBER or
                 InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            textSize = 16f
+            setTextColor(Color.parseColor("#0B1220"))
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.parseColor("#2F80ED"))
+            }
         }
         AlertDialog.Builder(this)
             .setTitle(if (setNew) "Set PIN" else "PIN required")
@@ -1173,8 +1270,8 @@ class PickerActivity : Activity() {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    Color.parseColor("#F7F9FC"),
-                    Color.parseColor("#EFF6FF"),
+                    Color.parseColor("#F2F8FF"),
+                    Color.parseColor("#EAF2FF"),
                     Color.parseColor("#F5F3FF"),
                     Color.parseColor("#FFFFFF")
                 )
@@ -1195,7 +1292,7 @@ class PickerActivity : Activity() {
         root.addView(countLine)
         // Minimal search: icon + short hint, glass pill.
         root.addView(EditText(this).apply {
-            hint = "⌕  Search"
+            hint = "⌕  Search apps..."
             setTextColor(Color.parseColor("#111827"))
             setHintTextColor(Color.parseColor("#9CA3AF"))
             textSize = 15f
@@ -1203,7 +1300,7 @@ class PickerActivity : Activity() {
             background = GradientDrawable().apply {
                 cornerRadius = 44f
                 setColor(Color.WHITE)
-                setStroke(2, Color.parseColor("#DCE6F5"))
+                setStroke(2, Color.parseColor("#BFDBFE"))
             }
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun afterTextChanged(
@@ -1276,9 +1373,9 @@ class PickerActivity : Activity() {
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(
+                    Color.parseColor("#0EA5E9"),
                     Color.parseColor("#2563EB"),
-                    Color.parseColor("#7C3AED"),
-                    Color.parseColor("#DB2777")
+                    Color.parseColor("#7C3AED")
                 )
             ).apply { cornerRadius = 44f }
             layoutParams = LinearLayout.LayoutParams(
@@ -1338,20 +1435,20 @@ class PickerActivity : Activity() {
                 isClickable = true
                 setTextColor(
                     if (active) Color.WHITE
-                    else Color.parseColor("#2563EB")
+                    else Color.parseColor("#334155")
                 )
                 elevation = if (active) 14f else 0f
                 background = if (active) GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
                     intArrayOf(
+                        Color.parseColor("#0EA5E9"),
                         Color.parseColor("#2563EB"),
                         Color.parseColor("#7C3AED")
                     )
                 ).apply { cornerRadius = 42f }
                 else GradientDrawable().apply {
                     cornerRadius = 42f
-                    setColor(Color.parseColor("#EFF6FF"))
-                    setStroke(2, Color.parseColor("#BFDBFE"))
+                    setColor(Color.parseColor("#E8EEF7"))
                 }
                 layoutParams = LinearLayout.LayoutParams(0, 112, 1f)
                     .apply { setMargins(6, 0, 6, 0) }
@@ -1404,11 +1501,11 @@ class PickerActivity : Activity() {
                 background = GradientDrawable().apply {
                     cornerRadius = 44f
                     if (isSel) {
-                        setColor(Color.parseColor("#DBEAFE"))
-                        setStroke(3, Color.parseColor("#2563EB"))
+                        setColor(Color.parseColor("#E7FBEF"))
+                        setStroke(3, Color.parseColor("#22C55E"))
                     } else {
                         setColor(Color.WHITE)
-                        setStroke(2, Color.parseColor("#E3E8F2"))
+                        setStroke(2, Color.parseColor("#E2E8F0"))
                     }
                 }
                 layoutParams = LinearLayout.LayoutParams(0,
@@ -1434,19 +1531,29 @@ class PickerActivity : Activity() {
                     118, 118
                 )
             })
-            if (isSel) {
+            run {
                 iconWrap.addView(TextView(this).apply {
-                    text = "✓"
+                    text = if (isSel) "✓" else "○"
                     gravity = Gravity.CENTER
                     textSize = 13f
                     setTypeface(
                         typeface, android.graphics.Typeface.BOLD
                     )
-                    setTextColor(Color.WHITE)
+                    setTextColor(
+                        if (isSel) Color.WHITE
+                        else Color.parseColor("#94A3B8")
+                    )
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.OVAL
-                        setColor(Color.parseColor("#22C55E"))
-                        setStroke(3, Color.WHITE)
+                        setColor(
+                            if (isSel) Color.parseColor("#22C55E")
+                            else Color.WHITE
+                        )
+                        setStroke(
+                            3,
+                            if (isSel) Color.WHITE
+                            else Color.parseColor("#CBD5E1")
+                        )
                     }
                     layoutParams =
                         android.widget.FrameLayout.LayoutParams(52, 52)
@@ -1612,9 +1719,9 @@ class WarningActivity : Activity() {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    Color.parseColor("#2A060B"),
-                    Color.parseColor("#12040A"),
-                    Color.BLACK
+                    Color.parseColor("#070B2E"),
+                    Color.parseColor("#160B3A"),
+                    Color.parseColor("#2A0A4A")
                 )
             )
             setPadding(56, 56, 56, 56)
@@ -1626,6 +1733,11 @@ class WarningActivity : Activity() {
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             setPadding(0, 10, 0, 10)
         }
+        root.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_dg_logo)
+            layoutParams = LinearLayout.LayoutParams(220, 220)
+                .apply { gravity = Gravity.CENTER_HORIZONTAL }
+        })
         root.addView(t("WARNING", 20f, bold = true,
             color = Color.parseColor("#FF453A")))
         root.addView(t("Danger Lock starts in", 22f, bold = true))
@@ -1655,8 +1767,9 @@ class WarningActivity : Activity() {
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(
-                    Color.parseColor("#FF453A"),
-                    Color.parseColor("#FF7A59")
+                    Color.parseColor("#0EA5E9"),
+                    Color.parseColor("#2563EB"),
+                    Color.parseColor("#7C3AED")
                 )
             ).apply { cornerRadius = 44f }
             layoutParams = LinearLayout.LayoutParams(

@@ -47,6 +47,7 @@ class DangerHomeActivity : Activity() {
     private lateinit var tvClock: TextView
     private lateinit var tvDate: TextView
     private lateinit var tvBattery: TextView
+    private lateinit var tvRemaining: TextView
     private lateinit var pulse: PulseRippleView
     private var currentPage = 0
     private var wasActive = false
@@ -65,8 +66,8 @@ class DangerHomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
+        window.statusBarColor = Color.parseColor("#050A2E")
+        window.navigationBarColor = Color.parseColor("#1B0640")
         widgetHost = Widgets.host(this)
         setContentView(buildUi())
         setupPaging()
@@ -165,47 +166,96 @@ class DangerHomeActivity : Activity() {
     }
 
     private fun buildUi(): View {
+        // v3.3 setup-video design: dark navy-purple Danger
+        // screen, big clock, glowing logo ring, full-width
+        // dark pill admin rows. Static gradients only; the
+        // pulse stays ~20fps (v3.2 hang fix kept).
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation
                     .TOP_BOTTOM,
                 intArrayOf(
-                    Color.parseColor("#060B1C"),
-                    Color.BLACK,
-                    Color.parseColor("#0D0618")
+                    Color.parseColor("#050A2E"),
+                    Color.parseColor("#0A0630"),
+                    Color.parseColor("#1B0640")
                 )
             )
         }
         // Page 1
         page1 = column()
-        // Digital design: monospace segment-style clock with seconds.
-        tvClock = text("", 34f, bold = true).apply {
-            typeface = android.graphics.Typeface.MONOSPACE
-            letterSpacing = 0.04f
+        tvClock = text("", 52f, bold = true).apply {
+            letterSpacing = 0.02f
             includeFontPadding = false
         }
-        tvDate = text("", 13f, Color.parseColor("#AEAEB2"))
-        tvBattery = text("", 14f, Color.parseColor("#30D158"), bold = true)
-        // v2.7 (Sakib chose option 4 "Pulse Ripple"): NO
-        // countdown text. Pulsing shield, expanding ripple
-        // rings, thin long gradient progress bar = remaining.
-        // v2.8: Sakib said animation too big - 205dp -> 120dp;
-        // shield/ripples/bar all scale with view height.
+        tvDate = text("", 15f, Color.parseColor("#C7D2FE"))
+        tvBattery = text("", 12f, Color.parseColor("#7DD3FC"))
+        // Lock + Focus Time Remaining pill (video frame-27).
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(36, 12, 36, 12)
+            background = android.graphics.drawable
+                .GradientDrawable().apply {
+                    cornerRadius = 60f
+                    setColor(Color.parseColor("#1E1B4B"))
+                    setStroke(2, Color.parseColor("#6366F1"))
+                }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setMargins(0, 14, 0, 4)
+            }
+        }
+        pill.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_dg_lock_white)
+            layoutParams = LinearLayout.LayoutParams(40, 40)
+        })
+        tvRemaining = text(
+            "Focus Time Remaining  --:--", 13f,
+            Color.parseColor("#E0E7FF")
+        ).apply { setPadding(14, 0, 0, 0) }
+        pill.addView(tvRemaining)
         pulse = PulseRippleView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                Util.dp(this@DangerHomeActivity, 120)
-            ).apply { setMargins(12, 6, 12, 2) }
+                Util.dp(this@DangerHomeActivity, 138)
+            ).apply { setMargins(12, 2, 12, 0) }
         }
         page1.addView(tvClock)
         page1.addView(tvDate)
         page1.addView(tvBattery)
+        page1.addView(pill)
         page1.addView(pulse)
+        // Danger (white) Mode (blue), like the video.
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        titleRow.addView(text("Danger", 30f, bold = true))
+        titleRow.addView(text(
+            " Mode", 30f, Color.parseColor("#38BDF8"), bold = true
+        ))
+        page1.addView(titleRow)
+        page1.addView(text(
+            "Focus is ON - Only allowed apps can be used", 13f,
+            Color.parseColor("#C7D2FE")
+        ).apply { setPadding(0, 4, 0, 0) })
+        page1.addView(text(
+            "Stay Focus Your Goal", 12f,
+            Color.parseColor("#7DD3FC"), bold = true
+        ).apply { setPadding(0, 6, 0, 0) })
         page1.addView(notifBox())
-        // Allowed apps centered vertically in the remaining
-        // space (v2.4, Sakib): clock top, apps middle, slogan
-        // bottom. Page 1 holds at most 8 apps (2 rows), fits.
+        page1.addView(text(
+            "ALLOWED APPS ONLY", 12f,
+            Color.parseColor("#A5B4FC"), bold = true
+        ).apply {
+            letterSpacing = 0.18f
+            setPadding(0, 18, 0, 8)
+        })
+        // Allowed apps in the remaining space (page 1: max 8).
         page1.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -214,8 +264,6 @@ class DangerHomeActivity : Activity() {
             )
             addView(appGrid(page = 0))
         })
-        page1.addView(text("Stay Focus Your Goal", 14f, bold = true)
-            .apply { setPadding(0, 16, 0, 0) })
         page1.addView(adminRow())
 
         // Page 2
@@ -274,7 +322,7 @@ class DangerHomeActivity : Activity() {
         dots.addView(dot2)
         root.addView(dots)
         root.addView(text(
-            "Created by Ruhan", 11f, Color.parseColor("#5E5E66")
+            "Created by Ruhan", 11f, Color.parseColor("#818CF8")
         ).apply { setPadding(0, 0, 0, 14) })
         return root
     }
@@ -285,36 +333,45 @@ class DangerHomeActivity : Activity() {
      * WhatsApp to admin number, shown under the buttons.
      */
     private fun adminRow(): View {
+        // v3.3 video design: full-width dark pill rows,
+        // icon left, label beside it.
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, 18, 0, 0)
+            setPadding(0, 14, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        fun pill(label: String, color: String, action: () -> Unit) =
-            TextView(this).apply {
-                text = label
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
+        fun pillRow(icon: Int, label: String, action: () -> Unit) =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
+                setPadding(56, 0, 40, 0)
                 background = android.graphics.drawable
                     .GradientDrawable().apply {
-                        cornerRadius = 36f
-                        setColor(Color.parseColor(color))
+                        cornerRadius = 52f
+                        setColor(Color.parseColor("#17173A"))
+                        setStroke(2, Color.parseColor("#312E81"))
                     }
-                setPadding(28, 16, 28, 16)
                 layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(6, 6, 6, 6) }
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    Util.dp(this@DangerHomeActivity, 54)
+                ).apply { setMargins(4, 5, 4, 5) }
+                addView(ImageView(this@DangerHomeActivity).apply {
+                    setImageResource(icon)
+                    layoutParams = LinearLayout.LayoutParams(72, 72)
+                })
+                addView(text(label, 16f, bold = true,
+                    gravity = Gravity.START).apply {
+                    setPadding(44, 0, 0, 0)
+                })
                 setOnClickListener { action() }
             }
-        row.addView(pill("Unlock Request", "#7C3AED") {
+        col.addView(pillRow(
+            R.drawable.ic_dg_key, "Unlock Request"
+        ) {
             toast("Sending unlock request...")
             AdminApi.unlockRequestAsync(this) { ok ->
                 runOnUiThread {
@@ -327,7 +384,7 @@ class DangerHomeActivity : Activity() {
                 }
             }
         })
-        row.addView(pill("Call", "#2563EB") {
+        col.addView(pillRow(R.drawable.ic_dg_call, "Call") {
             try {
                 Prefs.grantLaunchGrace(this, "com.android.dialer")
                 startActivity(AdminApi.callIntent())
@@ -335,7 +392,9 @@ class DangerHomeActivity : Activity() {
                 toast("Call " + AdminApi.ADMIN_PHONE_DISPLAY)
             }
         })
-        row.addView(pill("WhatsApp", "#128C4B") {
+        col.addView(pillRow(
+            R.drawable.ic_dg_whatsapp, "WhatsApp"
+        ) {
             try {
                 // Temporary allowance: WhatsApp only, until the
                 // user returns to Danger (max 10 min).
@@ -350,12 +409,11 @@ class DangerHomeActivity : Activity() {
                 )
             }
         })
-        col.addView(row)
         col.addView(text(
             "Admin: " + AdminApi.ADMIN_PHONE_DISPLAY +
                 "  •  Device code: " + AdminApi.deviceCode(this),
-            11f, Color.parseColor("#8E8E93")
-        ).apply { setPadding(0, 6, 0, 0) })
+            11f, Color.parseColor("#A5B4FC")
+        ).apply { setPadding(0, 8, 0, 0) })
         return col
     }
 
@@ -435,9 +493,9 @@ class DangerHomeActivity : Activity() {
                 isClickable = true
                 background = android.graphics.drawable
                     .GradientDrawable().apply {
-                        cornerRadius = 32f
-                        setColor(Color.parseColor("#14FFFFFF"))
-                        setStroke(2, Color.parseColor("#26FFFFFF"))
+                        cornerRadius = 44f
+                        setColor(Color.parseColor("#17173A"))
+                        setStroke(2, Color.parseColor("#312E81"))
                     }
                 setOnTouchListener { v, e ->
                     when (e.action) {
@@ -462,7 +520,7 @@ class DangerHomeActivity : Activity() {
                 val icon = Util.appIcon(this@DangerHomeActivity, pkg)
                 if (icon != null) setImageDrawable(icon)
                 else setImageResource(R.drawable.ic_shield)
-                layoutParams = LinearLayout.LayoutParams(88, 88)
+                layoutParams = LinearLayout.LayoutParams(96, 96)
             })
             cell.addView(text(label, 11f).apply {
                 maxLines = 1
@@ -505,7 +563,8 @@ class DangerHomeActivity : Activity() {
             isClickable = true
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = Util.dp(this@DangerHomeActivity, 20).toFloat()
-                setColor(Color.parseColor("#1C1C1E"))
+                setColor(Color.parseColor("#17173A"))
+                setStroke(2, Color.parseColor("#312E81"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -514,7 +573,7 @@ class DangerHomeActivity : Activity() {
             setOnClickListener { lockNow() }
         }
         row.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_lock)
+            setImageResource(R.drawable.ic_dg_lock_white)
             layoutParams = LinearLayout.LayoutParams(
                 Util.dp(this@DangerHomeActivity, 24),
                 Util.dp(this@DangerHomeActivity, 24)
@@ -569,10 +628,10 @@ class DangerHomeActivity : Activity() {
         page1.visibility = if (page == 0) View.VISIBLE else View.GONE
         page2.visibility = if (page == 1) View.VISIBLE else View.GONE
         dot1.setTextColor(
-            if (page == 0) Color.WHITE else Color.parseColor("#424242")
+            if (page == 0) Color.WHITE else Color.parseColor("#475569")
         )
         dot2.setTextColor(
-            if (page == 1) Color.WHITE else Color.parseColor("#424242")
+            if (page == 1) Color.WHITE else Color.parseColor("#475569")
         )
     }
 
@@ -581,9 +640,16 @@ class DangerHomeActivity : Activity() {
         val remaining = Prefs.dangerEnd(this) - System.currentTimeMillis()
         if (remaining > 0) {
             wasActive = true
-            tvClock.text = Util.clockDigital() + " " + Util.amPm()
+            // Video design: big HH:MM (no seconds), date below.
+            tvClock.text = Util.clockDigital().substring(0, 5)
             tvDate.text = Util.dateLine() + " - Dhaka"
             tvBattery.text = Util.batteryText(this)
+            val secs = remaining / 1000L
+            tvRemaining.text = "Focus Time Remaining  " +
+                String.format(
+                    java.util.Locale.US, "%02d:%02d:%02d",
+                    secs / 3600L, (secs % 3600L) / 60L, secs % 60L
+                )
             pulse.setTimes(
                 Prefs.dangerEnd(this), Prefs.dangerTotalMs(this)
             )
@@ -692,7 +758,7 @@ class PulseRippleView(ctx: Context) : View(ctx) {
     }
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.parseColor("#F0ABFC")
+        color = Color.parseColor("#818CF8")
     }
     private var cachedW = -1
     private var cachedH = -1
@@ -704,7 +770,7 @@ class PulseRippleView(ctx: Context) : View(ctx) {
     private val ringColors = intArrayOf(
         Color.parseColor("#38BDF8"),
         Color.parseColor("#818CF8"),
-        Color.parseColor("#E879F9")
+        Color.parseColor("#C084FC")
     )
 
     fun setTimes(end: Long, total: Long) {
@@ -743,79 +809,128 @@ class PulseRippleView(ctx: Context) : View(ctx) {
         val barY = h - barH - h * 0.04f
         val cy = barY * 0.52f
         val shieldR = minOf(w, barY) * 0.20f
-        // Pulse: gentle 1.8s breathing scale for the shield.
+        // Pulse: gentle 1.8s breathing scale for the logo.
         val pulsePhase = (now % 1800L) / 1800f *
             (2f * Math.PI.toFloat())
-        val pulse = 1f + 0.06f * kotlin.math.sin(pulsePhase)
+        val pulse = 1f + 0.04f * kotlin.math.sin(pulsePhase)
         val sr = shieldR * pulse
-        // Expanding ripple rings: 3 rings, staggered, fading
-        // as they grow from the shield to the edge.
+        // Glowing rings around the logo (video frame-27):
+        // one steady bright ring + expanding ripple rings.
         val maxR = minOf(cx, barY * 0.62f)
         for (i in 0..2) {
             val t = ((now % 2700L) / 2700f + i / 3f) % 1f
-            val r = sr * 1.25f + (maxR - sr * 1.25f) * t
+            val r = sr * 1.45f + (maxR - sr * 1.45f) * t
             ringPaint.color = ringColors[i]
-            ringPaint.alpha = ((1f - t) * 170f).toInt()
-            ringPaint.strokeWidth = h * 0.008f + (1f - t) * h * 0.006f
+            ringPaint.alpha = ((1f - t) * 150f).toInt()
+            ringPaint.strokeWidth = h * 0.007f + (1f - t) * h * 0.005f
             canvas.drawCircle(cx, cy, r, ringPaint)
         }
-        // Soft glow behind the shield.
-        glowPaint.alpha = 36
-        canvas.drawCircle(cx, cy, sr * 1.55f, glowPaint)
-        // Shield outline path (top point, curved sides, bottom
-        // point), scaled by the pulse.
-        path.reset()
-        path.moveTo(cx, cy - sr)
-        path.lineTo(cx + sr * 0.82f, cy - sr * 0.68f)
-        path.lineTo(cx + sr * 0.82f, cy + sr * 0.05f)
-        path.quadTo(
-            cx + sr * 0.82f, cy + sr * 0.72f, cx, cy + sr
-        )
-        path.quadTo(
-            cx - sr * 0.82f, cy + sr * 0.72f,
-            cx - sr * 0.82f, cy + sr * 0.05f
-        )
-        path.lineTo(cx - sr * 0.82f, cy - sr * 0.68f)
-        path.close()
-        // v3.2: gradients cached by size - allocating 3
-        // LinearGradients + parsing colors at 60fps on a
-        // low-end GPU was a hang/heat source.
+        // Soft glow behind the logo.
+        glowPaint.alpha = 40
+        canvas.drawCircle(cx, cy, sr * 1.7f, glowPaint)
+        // v3.2: gradients cached by size - allocating gradients
+        // per frame on a low-end GPU was a hang/heat source.
         if (cachedW != width || cachedH != height) {
             cachedW = width
             cachedH = height
             val r = minOf(w, barY) * 0.22f
             shieldShader = LinearGradient(
                 cx - r, cy - r, cx + r, cy + r,
-                intArrayOf(0xFF1D4ED8.toInt(), 0xFF6D28D9.toInt(),
-                    0xFFDB2777.toInt()),
+                intArrayOf(0xFF00C2FF.toInt(), 0xFF2563EB.toInt(),
+                    0xFF7C3AED.toInt()),
                 null, Shader.TileMode.CLAMP
             )
             strokeShader = LinearGradient(
                 cx - r, cy, cx + r, cy,
-                intArrayOf(0xFF7DD3FC.toInt(), 0xFFA5B4FC.toInt(),
-                    0xFFF9A8D4.toInt()),
+                intArrayOf(0xFF38BDF8.toInt(), 0xFF818CF8.toInt(),
+                    0xFFC084FC.toInt()),
                 null, Shader.TileMode.CLAMP
             )
             barShader = LinearGradient(
                 w * 0.02f, 0f, w * 0.98f, 0f,
                 intArrayOf(0xFF38BDF8.toInt(), 0xFF818CF8.toInt(),
-                    0xFFE879F9.toInt()),
+                    0xFFC084FC.toInt()),
                 null, Shader.TileMode.CLAMP
             )
         }
+        // Steady glowing ring hugging the logo.
+        ringPaint.shader = strokeShader
+        ringPaint.alpha = 220
+        ringPaint.strokeWidth = h * 0.012f
+        canvas.drawCircle(cx, cy, sr * 1.38f, ringPaint)
+        ringPaint.shader = null
+        // Rounded-square gradient logo tile.
+        val half = sr * 1.12f
+        rect.set(cx - half, cy - half, cx + half, cy + half)
         shieldFill.shader = shieldShader
-        shieldFill.alpha = 165
-        canvas.drawPath(path, shieldFill)
-        shieldStroke.shader = strokeShader
-        shieldStroke.strokeWidth = h * 0.016f
-        canvas.drawPath(path, shieldStroke)
-        // Check mark inside the shield.
-        checkPaint.strokeWidth = h * 0.022f
+        shieldFill.alpha = 255
+        canvas.drawRoundRect(
+            rect, half * 0.34f, half * 0.34f, shieldFill
+        )
+        // White shield outline inside the tile.
+        val sh = sr * 0.78f
         path.reset()
-        path.moveTo(cx - sr * 0.38f, cy + sr * 0.02f)
-        path.lineTo(cx - sr * 0.10f, cy + sr * 0.32f)
-        path.lineTo(cx + sr * 0.42f, cy - sr * 0.30f)
-        canvas.drawPath(path, checkPaint)
+        path.moveTo(cx, cy - sh)
+        path.lineTo(cx + sh * 0.82f, cy - sh * 0.68f)
+        path.lineTo(cx + sh * 0.82f, cy + sh * 0.05f)
+        path.quadTo(
+            cx + sh * 0.82f, cy + sh * 0.72f, cx, cy + sh
+        )
+        path.quadTo(
+            cx - sh * 0.82f, cy + sh * 0.72f,
+            cx - sh * 0.82f, cy + sh * 0.05f
+        )
+        path.lineTo(cx - sh * 0.82f, cy - sh * 0.68f)
+        path.close()
+        shieldFill.shader = null
+        shieldFill.color = Color.WHITE
+        shieldFill.alpha = 26
+        canvas.drawPath(path, shieldFill)
+        shieldStroke.shader = null
+        shieldStroke.color = Color.WHITE
+        shieldStroke.alpha = 255
+        shieldStroke.strokeWidth = h * 0.014f
+        canvas.drawPath(path, shieldStroke)
+        // Padlock: shackle arc + white body + keyhole.
+        checkPaint.color = Color.WHITE
+        checkPaint.alpha = 255
+        checkPaint.strokeWidth = h * 0.016f
+        rect.set(
+            cx - sh * 0.30f, cy - sh * 0.52f,
+            cx + sh * 0.30f, cy + sh * 0.08f
+        )
+        canvas.drawArc(rect, 180f, 180f, false, checkPaint)
+        shieldFill.color = Color.WHITE
+        shieldFill.alpha = 255
+        rect.set(
+            cx - sh * 0.42f, cy - sh * 0.10f,
+            cx + sh * 0.42f, cy + sh * 0.52f
+        )
+        canvas.drawRoundRect(
+            rect, sh * 0.10f, sh * 0.10f, shieldFill
+        )
+        shieldFill.color = 0xFF2563EB.toInt()
+        canvas.drawCircle(cx, cy + sh * 0.14f, sh * 0.11f, shieldFill)
+        rect.set(
+            cx - sh * 0.05f, cy + sh * 0.16f,
+            cx + sh * 0.05f, cy + sh * 0.40f
+        )
+        canvas.drawRect(rect, shieldFill)
+        // Swoosh sweeping across the shield.
+        path.reset()
+        path.moveTo(cx - half * 0.92f, cy + half * 0.30f)
+        path.quadTo(
+            cx - half * 0.10f, cy + half * 0.86f,
+            cx + half * 0.98f, cy - half * 0.34f
+        )
+        path.quadTo(
+            cx + half * 0.30f, cy + half * 0.78f,
+            cx - half * 0.92f, cy + half * 0.58f
+        )
+        path.close()
+        shieldFill.color = Color.WHITE
+        shieldFill.alpha = 235
+        canvas.drawPath(path, shieldFill)
         // Thin long gradient progress bar: remaining proportion.
         // LONG full-width bar (Sakib: Danger screen too must
         // have a long animation) - nearly edge to edge.
