@@ -11,7 +11,6 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PathMeasure
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Bundle
@@ -226,10 +225,8 @@ class DangerHomeActivity : Activity() {
                 Util.dp(this@DangerHomeActivity, 138)
             ).apply { setMargins(12, 2, 12, 0) }
         }
-        // v3.5 (Sakib): long animation ON the Focus Time
-        // Remaining pill border - two glowing streams start at
-        // the bottom centre, travel opposite ways around the
-        // border and meet at the top centre, then repeat.
+        // v3.8 (Sakib): pill border animation REMOVED - simple
+        // pill as before; long bar stays in PulseRippleView.
         val pillBox = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -239,12 +236,6 @@ class DangerHomeActivity : Activity() {
                     Gravity.CENTER_HORIZONTAL
             }
             addView(pill)
-            addView(PillBorderView(this@DangerHomeActivity).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-            })
         }
         // Animation with the Focus pill on its lower border.
         val pulseBox = FrameLayout(this).apply {
@@ -410,6 +401,7 @@ class DangerHomeActivity : Activity() {
         row.addView(supportBtn(
             R.drawable.ic_dg_key, "Unlock Request"
         ) {
+            AdminApi.prewarm(this)
             toast("Sending unlock request...")
             AdminApi.unlockRequestAsync(this) { ok ->
                 runOnUiThread {
@@ -1007,138 +999,5 @@ class PulseRippleView(ctx: Context) : View(ctx) {
         if (running && remaining > 0L && isShown) {
             postInvalidateDelayed(50L)
         } else running = false
-    }
-}
-
-/**
- * v3.5 (Sakib): long border animation for the Focus Time
- * Remaining pill. Two glowing streams leave the bottom centre,
- * travel in opposite directions around the pill border and
- * MEET at the top centre with a flash, then repeat. ~20fps,
- * only while shown (v3.2 hang rules).
- */
-class PillBorderView(ctx: Context) : View(ctx) {
-    private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        color = Color.parseColor("#312E81")
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val flowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-    private val path = Path()
-    private val seg = Path()
-    private var measure: PathMeasure? = null
-    private var pathLen = 0f
-    private var builtW = -1
-    private var builtH = -1
-    private val headPos = FloatArray(2)
-    private val headTan = FloatArray(2)
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        postInvalidateDelayed(50L)
-    }
-
-    override fun onVisibilityChanged(v: View, visibility: Int) {
-        super.onVisibilityChanged(v, visibility)
-        if (visibility == VISIBLE) postInvalidateDelayed(50L)
-    }
-
-    private fun buildPath(w: Float, h: Float) {
-        // Rounded-rect loop starting at bottom centre, running
-        // right along the bottom, up the right side, across the
-        // top: half the loop ends at the top centre, so equal
-        // travel both ways meets exactly there.
-        val inset = h * 0.10f
-        val l = inset; val t = inset
-        val r = w - inset; val b = h - inset
-        val rad = (b - t) / 2f
-        val cx = w / 2f
-        path.reset()
-        path.moveTo(cx, b)
-        path.lineTo(r - rad, b)
-        path.arcTo(RectF(r - 2 * rad, b - 2 * rad, r, b),
-            90f, -90f)
-        path.lineTo(r, t + rad)
-        path.arcTo(RectF(r - 2 * rad, t, r, t + 2 * rad),
-            0f, -90f)
-        path.lineTo(l + rad, t)
-        path.arcTo(RectF(l, t, l + 2 * rad, t + 2 * rad),
-            -90f, -90f)
-        path.lineTo(l, b - rad)
-        path.arcTo(RectF(l, b - 2 * rad, l + 2 * rad, b),
-            180f, -90f)
-        path.close()
-        measure = PathMeasure(path, true)
-        pathLen = measure?.length ?: 0f
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val w = width.toFloat(); val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        if (builtW != width || builtH != height) {
-            builtW = width; builtH = height
-            buildPath(w, h)
-        }
-        val m = measure ?: return
-        if (pathLen <= 0f) return
-        val stroke = h * 0.055f
-        basePaint.strokeWidth = stroke
-        basePaint.alpha = 160
-        canvas.drawPath(path, basePaint)
-        // Cycle: travel (0-0.85), meet+flash (0.85-1).
-        val now = System.currentTimeMillis()
-        val cycle = (now % 2800L) / 2800f
-        val travel = (cycle / 0.85f).coerceIn(0f, 1f)
-        val eased = travel * travel * (3f - 2f * travel)
-        val d = eased * pathLen / 2f
-        val trail = pathLen * 0.30f
-        flowPaint.strokeWidth = stroke * 1.7f
-        // Stream A: bottom centre -> right -> top centre.
-        seg.reset()
-        if (m.getSegment((d - trail).coerceAtLeast(0f), d,
-                seg, true)) {
-            flowPaint.color = Color.parseColor("#38BDF8")
-            flowPaint.alpha = 235
-            canvas.drawPath(seg, flowPaint)
-        }
-        // Stream B: bottom centre -> left -> top centre.
-        seg.reset()
-        if (m.getSegment(pathLen - d,
-                (pathLen - d + trail).coerceAtMost(pathLen),
-                seg, true)) {
-            flowPaint.color = Color.parseColor("#C084FC")
-            flowPaint.alpha = 235
-            canvas.drawPath(seg, flowPaint)
-        }
-        // Glowing heads.
-        for (dist in floatArrayOf(d, pathLen - d)) {
-            if (m.getPosTan(
-                    dist.coerceIn(0f, pathLen), headPos, headTan)) {
-                glowPaint.color = Color.parseColor("#818CF8")
-                glowPaint.alpha = 90
-                canvas.drawCircle(headPos[0], headPos[1],
-                    stroke * 2.6f, glowPaint)
-                glowPaint.color = Color.WHITE
-                glowPaint.alpha = 255
-                canvas.drawCircle(headPos[0], headPos[1],
-                    stroke * 0.95f, glowPaint)
-            }
-        }
-        // Meeting flash at the top centre.
-        if (cycle > 0.85f) {
-            val f = 1f - (cycle - 0.85f) / 0.15f
-            glowPaint.color = Color.parseColor("#E0E7FF")
-            glowPaint.alpha = (f * 200f).toInt()
-            canvas.drawCircle(w / 2f, h * 0.10f,
-                stroke * (2f + (1f - f) * 4f), glowPaint)
-        }
-        if (isShown) postInvalidateDelayed(50L)
     }
 }

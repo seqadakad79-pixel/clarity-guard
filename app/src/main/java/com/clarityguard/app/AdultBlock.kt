@@ -45,7 +45,12 @@ object AdultBlock {
         "com.oppo.browser", "com.vivo.browser",
         "com.samsung.android.app.sbrowser",
         "com.google.android.apps.chrome",
-        "com.android.browser", "org.chromium.chrome"
+        "com.android.browser", "org.chromium.chrome",
+        "com.heytap.browser", "com.coloros.browser",
+        "com.oppo.browser", "com.realme.browser",
+        "com.transsion.phoenix", "com.cloudmosa.puffinFree",
+        "com.yandex.browser", "com.ecosia.android",
+        "com.startpage.app", "org.mozilla.fenix"
     )
 
     fun isBrowser(pkg: String): Boolean {
@@ -71,21 +76,42 @@ object AdultBlock {
         "com.kiwibrowser.browser:id/url_bar",
         "com.mi.globalbrowser:id/url_bar",
         "com.coloros.browser:id/url_bar",
-        "com.heytap.browser:id/url_bar"
+        "com.heytap.browser:id/url_bar",
+        "com.coloros.browser:id/address_bar",
+        "com.heytap.browser:id/address_bar",
+        "com.oppo.browser:id/url_bar",
+        "com.android.chrome:id/omnibox_text",
+        "com.brave.browser:id/omnibox_text"
     )
 
     private val DOMAIN_RE = Regex(
         """(?i)\b(?:https?://)?(?:www\.)?([a-z0-9][a-z0-9-]*\.)+[a-z]{2,24}\b"""
     )
 
-    fun extractHost(text: String): String? {
-        val m = DOMAIN_RE.find(text.trim()) ?: return null
-        var h = m.value.lowercase()
-        h = h.removePrefix("https://").removePrefix("http://")
-        h = h.substringBefore('/').substringBefore('?')
-            .substringBefore(':')
-        if (!h.contains('.')) return null
-        return h
+    fun extractHost(text: String): String? =
+        extractHosts(text).firstOrNull()
+
+    /** ALL hosts in a text (v3.8: checking only the first
+     *  domain missed the adult one behind ad/link domains). */
+    fun extractHosts(text: String): List<String> {
+        val out = ArrayList<String>()
+        for (m in DOMAIN_RE.findAll(text.trim())) {
+            var h = m.value.lowercase()
+            h = h.removePrefix("https://")
+                .removePrefix("http://")
+            h = h.substringBefore('/').substringBefore('?')
+                .substringBefore(':').trimEnd('.')
+            if (h.contains('.') && h !in out) out.add(h)
+            if (out.size >= 12) break
+        }
+        return out
+    }
+
+    /** Diagnostics state for setup screen. */
+    fun state(): String = when {
+        hashes != null -> "list ready " + (hashes?.size ?: 0)
+        loading -> "list loading"
+        else -> "list not loaded"
     }
 
     private val KEYWORDS = setOf(

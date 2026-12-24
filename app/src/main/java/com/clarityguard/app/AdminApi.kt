@@ -100,10 +100,10 @@ object AdminApi {
      *  this was why Unlock Request always showed "failed". */
     private fun solveChallenge(html: String): String? = try {
         fun grab(name: String): String? =
-            Regex(name + "=toNumbers\\(\"([0-9a-fA-F]+)\"\\)")
+            Regex(name + "\\s*=\\s*toNumbers\\(\\s*\"([0-9a-fA-F]+)\"")
                 .find(html)?.groupValues?.get(1)
         val a = grab("a"); val b = grab("b"); val c = grab("c")
-        val cookieName = Regex("document\\.cookie=\"([^=]+)=")
+        val cookieName = Regex("document\\.cookie\\s*=\\s*\"([^=;\"]+)=")
             .find(html)?.groupValues?.get(1)
         if (a == null || b == null || c == null ||
             cookieName == null) null else {
@@ -163,7 +163,14 @@ object AdminApi {
         var challengeRetries = 0
         var ioRetries = 0
         var attempt = 0
+        val isUnlock = path.contains("unlock-request")
         while (attempt < 5) {
+            // v3.8 ROOT CAUSE: background prewarm/poll/heartbeat
+            // held requestLock for up to 5x30s, so Unlock sat
+            // queued for minutes and looked "not going".
+            // Background work aborts between attempts when an
+            // unlock is waiting, and uses short timeouts.
+            if (!isUnlock && unlockInFlight) return@synchronized null
             attempt++
             val conn = URL(url).openConnection() as HttpURLConnection
             try {
@@ -190,6 +197,13 @@ object AdminApi {
                     conn.outputStream.use { it.write(bytes) }
                 }
                 val code = conn.responseCode
+                conn.getHeaderField("Set-Cookie")?.let { sc ->
+                    val pair = sc.substringBefore(';').trim()
+                    if (pair.contains('=') && !pair.endsWith("=")) {
+                        challengeCookie = pair
+                        Prefs.setChallengeCookie(ctx, pair)
+                    }
+                }
                 val stream = if (code in 200..399) conn.inputStream
                              else conn.errorStream
                 val text = stream?.bufferedReader()?.readText() ?: ""
@@ -267,8 +281,9 @@ object AdminApi {
     }
 
     private fun post(
-        ctx: Context, path: String, body: JSONObject
-    ): JSONObject? = request(ctx, "POST", path, body)
+        ctx: Context, path: String, body: JSONObject,
+        timeoutMs: Int = 20_000
+    ): JSONObject? = request(ctx, "POST", path, body, timeoutMs)
 
     private fun get(
         ctx: Context, path: String, timeoutMs: Int = 30_000
@@ -311,7 +326,7 @@ object AdminApi {
                     put("app_version", appVersion(app))
                     put("danger_active", Prefs.dangerActive(app))
                     put("remaining_ms", remaining)
-                })
+                }, timeoutMs = 8_000)
             } catch (e: Exception) {
                 // Offline is normal; never disturb the user.
             }
@@ -352,11 +367,16 @@ object AdminApi {
                     })
                     Prefs.markRegistered(app)
                 }
+                Prefs.recordUnlockDiag(app,
+                    if (sent) "sent OK" else "failed: " + lastError)
                 sent
             } catch (e: Exception) {
+                Prefs.recordUnlockDiag(app,
+                    "failed: " + e.javaClass.simpleName)
                 false
+            } finally {
+                unlockInFlight = false
             }
-            unlockInFlight = false
             done(ok)
         }.start()
     }

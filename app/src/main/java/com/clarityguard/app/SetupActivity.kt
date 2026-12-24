@@ -104,6 +104,7 @@ class MainActivity : Activity() {
         // User opened the app: pre-solve server challenge so
         // Unlock Request does not time out later.
         AdminApi.prewarm(this)
+        if (Prefs.adultBlock(this)) AdultBlock.ensureLoaded(this)
     }
 
     override fun onResume() {
@@ -732,7 +733,7 @@ class MainActivity : Activity() {
         root.addView(featureRow(
             featureCard(R.drawable.ic_dg_update, "#DBEAFE",
                 "Update",
-                if (upd != null) upd.first + " available" else "v3.7",
+                if (upd != null) upd.first + " available" else "v3.8",
                 "#2563EB") {
                 if (upd != null)
                     Updater.startUpdate(this) { build() }
@@ -1057,11 +1058,16 @@ class MainActivity : Activity() {
 
     private fun diagnosticsLine(): String {
         val acc = if (Util.accessibilityEnabled(this)) "ON" else "OFF"
-        return "v3.7  •  Accessibility $acc  •  Adult blocked " +
-            Prefs.adultBlockedCount(this) + "  •  Blocked " +
-            Prefs.escapeCount(this) +
+        return "v3.8  •  Accessibility $acc  •  Adult " +
+            (if (Prefs.adultBlock(this)) "ON" else "OFF") +
+            " blocked " + Prefs.adultBlockedCount(this) +
+            "  •  " + AdultBlock.state() +
+            (if (Prefs.adultDiag(this).isEmpty()) ""
+             else "\nAdult last: " + Prefs.adultDiag(this)) +
+            (if (Prefs.unlockDiag(this).isEmpty()) ""
+             else "\nUnlock last: " + Prefs.unlockDiag(this)) +
             (if (Prefs.lastError(this).isEmpty()) ""
-             else "  •  " + Prefs.lastError(this))
+             else "\n" + Prefs.lastError(this))
     }
 
     private fun startFlow(minutes: Long) {

@@ -101,7 +101,7 @@ class DangerService : AccessibilityService() {
                     "adultPoll", e)
             }
             if (browserPkg.isNotEmpty()) {
-                handler.postDelayed(this, 1500L)
+                handler.postDelayed(this, 900L)
             }
         }
     }
@@ -241,82 +241,122 @@ class DangerService : AccessibilityService() {
     private fun startBrowserPoll(pkg: String) {
         if (!Prefs.adultBlock(this)) return
         AdultBlock.ensureLoaded(this)
+        // v3.8: navigation inside Chrome/ColorOS browser does
+        // NOT fire window-state changes, so the old poll often
+        // never started / died. While a browser is foreground
+        // also take content-changed (browser only, throttled
+        // check below - not the v3.2 all-apps flood).
+        setEventTypes(
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
         if (browserPkg == pkg) return
         browserPkg = pkg
+        Prefs.recordAdultSeen(this, pkg, "-", "browser-open")
         handler.removeCallbacks(browserPoll)
-        handler.postDelayed(browserPoll, 700L)
+        handler.postDelayed(browserPoll, 400L)
     }
 
     private fun stopBrowserPoll() {
         browserPkg = ""
         handler.removeCallbacks(browserPoll)
+        if (Prefs.adultBlock(this) || Prefs.dangerActive(this)) {
+            setEventTypes(
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+        }
     }
 
+    private var lastAdultCheckAt = 0L
     private fun checkBrowserUrl() {
+        val now0 = System.currentTimeMillis()
+        if (now0 - lastAdultCheckAt < 500L) return
+        lastAdultCheckAt = now0
         val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != browserPkg) {
-            stopBrowserPoll()
-            return
-        }
-        var host: String? = null
+        val rootPkg = root.packageName?.toString() ?: ""
+        // v3.8 ROOT CAUSE: keyboard/systemui/our block screen
+        // becoming root used to stopBrowserPoll() forever -
+        // typing a URL killed the check before the page loaded.
+        // Only a real other app stops it (event path), here we
+        // simply skip transient roots and keep polling.
+        if (rootPkg != browserPkg) return
+        val hosts = LinkedHashSet<String>()
         for (id in AdultBlock.URL_IDS) {
             try {
-                val nodes = root.findAccessibilityNodeInfosByViewId(id)
-                for (n in nodes) {
-                    val txt = n.text?.toString() ?: continue
-                    host = AdultBlock.extractHost(txt)
-                    if (host != null) break
+                for (n in root.findAccessibilityNodeInfosByViewId(id)) {
+                    n.text?.toString()?.let {
+                        hosts.addAll(AdultBlock.extractHosts(it)) }
+                    n.contentDescription?.toString()?.let {
+                        hosts.addAll(AdultBlock.extractHosts(it)) }
                 }
             } catch (e: Exception) {
             }
-            if (host != null) break
         }
-        // Fallback: scan visible texts for a domain (some
-        // browsers hide the url bar id). Bounded depth/count.
-        if (host == null) host = scanForHost(root, 0, intArrayOf(0))
-        val h = host ?: return
-        if (!AdultBlock.isBlocked(this, h)) return
-        val now = System.currentTimeMillis()
-        if (h == lastAdultHost && now - lastAdultBlockAt < 4000L) {
+        // Generic: any node whose view id looks like a URL bar
+        // (ColorOS/Chrome variants), then bounded text scan.
+        // Check EVERY candidate host, not just the first.
+        scanForHosts(root, 0, intArrayOf(0), hosts)
+        if (hosts.isEmpty()) {
+            Prefs.recordAdultSeen(this, browserPkg, "-",
+                "no-url-seen " + AdultBlock.state())
             return
         }
-        lastAdultHost = h
-        lastAdultBlockAt = now
-        Prefs.recordAdultBlocked(this, h)
-        trail(browserPkg, "adult-blocked:$h")
-        // Leave the adult page first, then show block screen.
-        performGlobalAction(GLOBAL_ACTION_BACK)
-        handler.postDelayed({
-            try {
-                startActivity(
-                    Intent(this, AdultBlockActivity::class.java)
-                        .putExtra("host", h)
-                        .addFlags(
-                            Intent.FLAG_ACTIVITY_NEW_TASK or
-                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                Intent.FLAG_ACTIVITY_SINGLE_TOP
-                        )
-                )
-            } catch (e: Exception) {
-                Prefs.recordError(this, "adultBlockUi", e)
-            }
-        }, 350L)
+        for (h in hosts) {
+            if (!AdultBlock.isBlocked(this, h)) continue
+            val now = System.currentTimeMillis()
+            if (h == lastAdultHost &&
+                now - lastAdultBlockAt < 4000L) return
+            lastAdultHost = h
+            lastAdultBlockAt = now
+            Prefs.recordAdultBlocked(this, h)
+            Prefs.recordAdultSeen(this, browserPkg, h, "BLOCKED")
+            trail(browserPkg, "adult-blocked:$h")
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            handler.postDelayed({
+                try {
+                    startActivity(
+                        Intent(this, AdultBlockActivity::class.java)
+                            .putExtra("host", h)
+                            .addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            )
+                    )
+                } catch (e: Exception) {
+                    Prefs.recordError(this, "adultBlockUi", e)
+                }
+            }, 350L)
+            return
+        }
+        Prefs.recordAdultSeen(this, browserPkg,
+            hosts.first(), "allowed " + AdultBlock.state())
     }
 
-    private fun scanForHost(
-        node: AccessibilityNodeInfo, depth: Int, count: IntArray
-    ): String? {
-        if (depth > 6 || count[0] > 120) return null
+    private fun scanForHosts(
+        node: AccessibilityNodeInfo, depth: Int,
+        count: IntArray, out: MutableSet<String>
+    ) {
+        if (depth > 8 || count[0] > 250 || out.size >= 16) return
         count[0]++
+        val vid = (node.viewIdResourceName ?: "").lowercase()
+        val urlLike = vid.contains("url") ||
+            vid.contains("address") || vid.contains("omnibar") ||
+            vid.contains("omnibox") || vid.contains("location_bar")
         val txt = node.text?.toString()
-        if (!txt.isNullOrEmpty() && txt.length < 120) {
-            AdultBlock.extractHost(txt)?.let { return it }
+        val desc = node.contentDescription?.toString()
+        if (urlLike) {
+            txt?.let { out.addAll(AdultBlock.extractHosts(it)) }
+            desc?.let { out.addAll(AdultBlock.extractHosts(it)) }
+        } else if (depth <= 3) {
+            // Top area only for plain text (toolbar/title);
+            // page body links would false-positive.
+            if (!txt.isNullOrEmpty() && txt.length < 160) {
+                out.addAll(AdultBlock.extractHosts(txt))
+            }
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            scanForHost(child, depth + 1, count)?.let { return it }
+            scanForHosts(child, depth + 1, count, out)
         }
-        return null
     }
 
     companion object {
@@ -334,6 +374,9 @@ class DangerService : AccessibilityService() {
                 s.setEventTypes(
                     AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
                 AdultBlock.ensureLoaded(s)
+                val rp = s.rootInActiveWindow?.packageName
+                    ?.toString() ?: ""
+                if (AdultBlock.isBrowser(rp)) s.startBrowserPoll(rp)
             } else {
                 s.stopBrowserPoll()
                 if (!Prefs.dangerActive(s)) s.stopAllLoad()
@@ -398,17 +441,32 @@ class DangerService : AccessibilityService() {
             // app, including the content-change flood.
             val pkg = event.packageName?.toString() ?: return
             if (!Prefs.dangerActive(this)) {
-                // Danger OFF: Adult Block only. Browser ->
-                // start URL poll; anything else -> stop it.
-                if (event.eventType ==
-                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-                    Prefs.adultBlock(this)
-                ) {
+                if (Prefs.adultBlock(this)) {
                     if (AdultBlock.isBrowser(pkg)) {
                         startBrowserPoll(pkg)
-                    } else if (pkg != packageName) {
+                        if (event.eventType ==
+                            AccessibilityEvent
+                                .TYPE_WINDOW_CONTENT_CHANGED) {
+                            checkBrowserUrl()
+                        }
+                    } else if (event.eventType ==
+                        AccessibilityEvent
+                            .TYPE_WINDOW_STATE_CHANGED &&
+                        pkg != packageName &&
+                        !pkg.contains("inputmethod") &&
+                        pkg != "com.android.systemui") {
                         stopBrowserPoll()
                     }
+                }
+                return
+            }
+            // Danger ON + browser content change: adult check.
+            if (event.eventType ==
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                if (Prefs.adultBlock(this) &&
+                    AdultBlock.isBrowser(pkg)) {
+                    startBrowserPoll(pkg)
+                    checkBrowserUrl()
                 }
                 return
             }

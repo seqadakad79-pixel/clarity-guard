@@ -137,6 +137,26 @@ object Prefs {
     }
     fun adultBlockedCount(ctx: Context): Int =
         prefs(ctx).getInt("adult_blocked_count", 0)
+    // v3.8 visible diagnostics: last browser/host/check result
+    // and last unlock attempt, so one setup screenshot shows
+    // exactly where Adult Block / Unlock Request breaks.
+    fun recordAdultSeen(ctx: Context, pkg: String, host: String,
+                        result: String) {
+        prefs(ctx).edit()
+            .putString("diag_adult",
+                pkg + " " + host + " " + result)
+            .putLong("diag_adult_at", System.currentTimeMillis())
+            .apply()
+    }
+    fun adultDiag(ctx: Context): String =
+        prefs(ctx).getString("diag_adult", "") ?: ""
+    fun recordUnlockDiag(ctx: Context, msg: String) {
+        prefs(ctx).edit().putString("diag_unlock", msg)
+            .putLong("diag_unlock_at", System.currentTimeMillis())
+            .apply()
+    }
+    fun unlockDiag(ctx: Context): String =
+        prefs(ctx).getString("diag_unlock", "") ?: ""
 
     // ---- Launch grace: user tapped an allowed app ----
     // For 10s the service must not bounce the launch (splash/ad
