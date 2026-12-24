@@ -101,16 +101,44 @@ object AdminApi {
         null
     }
 
+    // v3.2 timeout fix: InfinityFree challenge + slow mobile
+    // network exceeded the old 12s timeout, and unlock did TWO
+    // sequential requests (register, then unlock), each solving
+    // the challenge because the cookie was memory-only.
+    // Now: 30s timeout, cookie persisted in prefs, unlock first.
+    private fun loadCookie(ctx: Context) {
+        if (challengeCookie.isEmpty()) {
+            challengeCookie = Prefs.challengeCookie(ctx)
+        }
+    }
+
+    fun prewarm(ctx: Context) {
+        // User opened the app: solve the InfinityFree challenge
+        // in background so Unlock Request is instant later.
+        // Never called from background/OFF load paths.
+        val app = ctx.applicationContext
+        Thread {
+            try {
+                loadCookie(app)
+                get(app, "/status.php?device_id=" +
+                    URLEncoder.encode(deviceId(app), "UTF-8"))
+            } catch (e: Exception) {
+            }
+        }.start()
+    }
+
     private fun request(
-        method: String, path: String, body: JSONObject?
+        ctx: Context, method: String, path: String,
+        body: JSONObject?
     ): JSONObject? {
+        loadCookie(ctx)
         var url = ADMIN_API_BASE + path
-        repeat(3) { attempt ->
+        repeat(4) { attempt ->
             val conn = URL(url).openConnection() as HttpURLConnection
             try {
                 conn.requestMethod = method
-                conn.connectTimeout = 12_000
-                conn.readTimeout = 12_000
+                conn.connectTimeout = 30_000
+                conn.readTimeout = 30_000
                 conn.instanceFollowRedirects = false
                 conn.setRequestProperty(
                     "User-Agent",
@@ -137,8 +165,9 @@ object AdminApi {
                 if (text.contains("slowAES.decrypt") ||
                     text.contains("/aes.js")) {
                     val solved = solveChallenge(text)
-                    if (solved != null && attempt < 2) {
+                    if (solved != null && attempt < 3) {
                         challengeCookie = solved
+                        Prefs.setChallengeCookie(ctx, solved)
                         url = ADMIN_API_BASE + path +
                             (if (path.contains("?")) "&i=1" else "?i=1")
                         return@repeat
@@ -148,7 +177,7 @@ object AdminApi {
                 }
                 if (code in 300..399) {
                     val loc = conn.getHeaderField("Location")
-                    if (loc != null && attempt < 2) {
+                    if (loc != null && attempt < 3) {
                         url = if (loc.startsWith("http")) loc
                               else "https://dangerguard." +
                                   "infinityfreeapp.com" + loc
@@ -169,7 +198,12 @@ object AdminApi {
                 return json
             } catch (e: Exception) {
                 lastError = e.javaClass.simpleName
-                if (attempt == 2) return null
+                if (attempt == 3) return null
+                // Backoff before retry (timeout/IO errors).
+                try {
+                    Thread.sleep(1_000L * (attempt + 1))
+                } catch (ignored: Exception) {
+                }
             } finally {
                 conn.disconnect()
             }
@@ -177,11 +211,12 @@ object AdminApi {
         return null
     }
 
-    private fun post(path: String, body: JSONObject): JSONObject? =
-        request("POST", path, body)
+    private fun post(
+        ctx: Context, path: String, body: JSONObject
+    ): JSONObject? = request(ctx, "POST", path, body)
 
-    private fun get(path: String): JSONObject? =
-        request("GET", path, null)
+    private fun get(ctx: Context, path: String): JSONObject? =
+        request(ctx, "GET", path, null)
 
     /** Register/refresh user info. Callback on background thread. */
     fun registerAsync(ctx: Context, done: ((Boolean) -> Unit)? = null) {
@@ -191,7 +226,7 @@ object AdminApi {
         val app = ctx.applicationContext
         Thread {
             val ok = try {
-                post("/register.php", JSONObject().apply {
+                post(app, "/register.php", JSONObject().apply {
                     put("device_id", deviceId(app))
                     put("name", Prefs.userName(app))
                     put("phone", Prefs.userPhone(app))
@@ -215,7 +250,7 @@ object AdminApi {
             try {
                 val remaining = (Prefs.dangerEnd(app) -
                     System.currentTimeMillis()).coerceAtLeast(0L)
-                post("/heartbeat.php", JSONObject().apply {
+                post(app, "/heartbeat.php", JSONObject().apply {
                     put("device_id", deviceId(app))
                     put("app_version", appVersion(app))
                     put("danger_active", Prefs.dangerActive(app))
@@ -236,21 +271,31 @@ object AdminApi {
         val app = ctx.applicationContext
         Thread {
             val ok = try {
-                // Register first so the panel knows this user.
-                post("/register.php", JSONObject().apply {
-                    put("device_id", deviceId(app))
-                    put("name", Prefs.userName(app))
-                    put("phone", Prefs.userPhone(app))
-                    put("model", Build.MANUFACTURER + " " + Build.MODEL)
-                    put("app_version", appVersion(app))
-                })
+                // v3.2: unlock FIRST (panel auto-creates the
+                // user row); register after, only if stale.
+                // Old order doubled the wait and timed out.
                 val remaining = (Prefs.dangerEnd(app) -
                     System.currentTimeMillis()).coerceAtLeast(0L)
-                post("/unlock-request.php", JSONObject().apply {
-                    put("device_id", deviceId(app))
-                    put("reason", "Unlock requested from Danger screen")
-                    put("remaining_ms", remaining)
-                }) != null
+                val sent = post(app, "/unlock-request.php",
+                    JSONObject().apply {
+                        put("device_id", deviceId(app))
+                        put("reason",
+                            "Unlock requested from Danger screen")
+                        put("remaining_ms", remaining)
+                    }) != null
+                if (sent && System.currentTimeMillis() -
+                    Prefs.registeredAt(app) > 86_400_000L) {
+                    post(app, "/register.php", JSONObject().apply {
+                        put("device_id", deviceId(app))
+                        put("name", Prefs.userName(app))
+                        put("phone", Prefs.userPhone(app))
+                        put("model",
+                            Build.MANUFACTURER + " " + Build.MODEL)
+                        put("app_version", appVersion(app))
+                    })
+                    Prefs.markRegistered(app)
+                }
+                sent
             } catch (e: Exception) {
                 false
             }
@@ -268,7 +313,7 @@ object AdminApi {
         Thread {
             val unlock = try {
                 val q = URLEncoder.encode(deviceId(app), "UTF-8")
-                get("/status.php?device_id=$q")?.optBoolean("unlock", false)
+                get(app, "/status.php?device_id=$q")?.optBoolean("unlock", false)
                     ?: false
             } catch (e: Exception) {
                 false

@@ -88,6 +88,9 @@ class MainActivity : Activity() {
         // on open. Manual Update card and saving My Info still
         // work (user-tapped). First open asks name + phone.
         if (!Prefs.userAsked(this)) userInfoDialog(firstTime = true)
+        // User opened the app: pre-solve server challenge so
+        // Unlock Request does not time out later.
+        AdminApi.prewarm(this)
     }
 
     override fun onResume() {
@@ -773,7 +776,7 @@ class MainActivity : Activity() {
             13f, color = Color.parseColor("#6B7280")
         ))
         contact.addView(button("Unlock Request", primary = true) {
-            toast("Sending unlock request...")
+            toast("Sending unlock request... please wait")
             AdminApi.unlockRequestAsync(this) { ok ->
                 runOnUiThread {
                     toast(

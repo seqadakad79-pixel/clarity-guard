@@ -72,6 +72,7 @@ class DangerHomeActivity : Activity() {
         setupPaging()
         showPage(0)
         wasActive = Prefs.dangerActive(this)
+        AdminApi.prewarm(this)
         refresh()
     }
 

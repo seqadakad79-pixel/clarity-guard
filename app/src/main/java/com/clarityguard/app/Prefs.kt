@@ -213,6 +213,14 @@ object Prefs {
     fun markUserAsked(ctx: Context) {
         prefs(ctx).edit().putBoolean("user_asked", true).commit()
     }
+    fun registeredAt(ctx: Context): Long =
+        prefs(ctx).getLong("registered_at", 0L)
+    fun challengeCookie(ctx: Context): String =
+        prefs(ctx).getString("challenge_cookie", "") ?: ""
+    fun setChallengeCookie(ctx: Context, cookie: String) {
+        prefs(ctx).edit().putString("challenge_cookie", cookie)
+            .apply()
+    }
     fun markRegistered(ctx: Context) {
         prefs(ctx).edit()
             .putLong("registered_at", System.currentTimeMillis())
