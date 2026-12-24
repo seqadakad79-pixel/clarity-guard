@@ -41,26 +41,9 @@ class MainActivity : Activity() {
     private var tab = "home" // home | support | danger | profile
     private var guideIndex = 0
     private var guideDir = 1
-    private val guideHandler = android.os.Handler(
-        android.os.Looper.getMainLooper()
-    )
-    private var guideBox: LinearLayout? = null
-    private val guideAuto = object : Runnable {
-        override fun run() {
-            if (tab == "home" && ::scroll.isInitialized &&
-                scroll.scrollY < dp(160)
-            ) {
-                guideDir = 1
-                guideIndex = (guideIndex + 1) % 4
-                // v3.2: rebuild ONLY the guide card. Old code
-                // rebuilt the ENTIRE home screen (100+ views,
-                // vector icons, shadows) every 4.5 seconds.
-                refreshGuide()
-            }
-            guideHandler.postDelayed(this, 8000L)
-        }
-    }
-
+    private var resumedOnce = false
+    // v3.2 (Sakib): guide is STATIC - it changes only when the
+    // user swipes or taps a dot. No auto-advance timer at all.
     private fun refreshGuide() {
         val box = guideBox ?: return
         if (tab != "home") return
@@ -100,15 +83,11 @@ class MainActivity : Activity() {
             addView(bottomNav)
         })
         build()
-        // Update check on open (v2.5); banner appears if newer.
-        Updater.checkAsync(this) {
-            runOnUiThread { if (::root.isInitialized) build() }
-        }
-        // Registration (v2.6): first open asks name + phone
-        // (skip allowed); register/heartbeat to admin panel.
+        // v3.2 (Sakib): Danger OFF = all load stopped. No
+        // automatic update check / register / heartbeat network
+        // on open. Manual Update card and saving My Info still
+        // work (user-tapped). First open asks name + phone.
         if (!Prefs.userAsked(this)) userInfoDialog(firstTime = true)
-        AdminApi.registerAsync(this)
-        AdminApi.heartbeatAsync(this)
     }
 
     override fun onResume() {
@@ -117,25 +96,14 @@ class MainActivity : Activity() {
         if (Prefs.consumeAdminUnlockedMsg(this)) {
             toast("Unlocked by admin.")
         }
-        // Admin may have approved while setup was closed.
-        AdminApi.pollUnlockAsync(this) { unlock ->
-            if (unlock && Prefs.dangerActive(this)) {
-                Prefs.endDanger(this)
-                runOnUiThread {
-                    toast("Unlocked by admin.")
-                    if (::root.isInitialized) build()
-                }
-            }
-        }
+        // v3.2: no polling/network on resume while OFF.
+        // resumePending only continues a user-started update.
         Updater.resumePending(this)
-        Updater.checkAsync(this) {
-            runOnUiThread { if (::root.isInitialized) build() }
-        }
-        if (::root.isInitialized) build()
+        if (::root.isInitialized && resumedOnce) build()
+        resumedOnce = true
     }
 
     override fun onPause() {
-        guideHandler.removeCallbacks(guideAuto)
         super.onPause()
     }
 
@@ -489,8 +457,6 @@ class MainActivity : Activity() {
                 }
             })
         banner.setOnTouchListener { _, e ->
-            guideHandler.removeCallbacks(guideAuto)
-            guideHandler.postDelayed(guideAuto, 6000L)
             detector.onTouchEvent(e)
         }
         banner.translationX = (guideDir * dp(36)).toFloat()
@@ -526,8 +492,6 @@ class MainActivity : Activity() {
             })
         }
         wrap.addView(dots)
-        guideHandler.removeCallbacks(guideAuto)
-        guideHandler.postDelayed(guideAuto, 8000L)
         return wrap
     }
 
@@ -589,7 +553,6 @@ class MainActivity : Activity() {
         }
 
     private fun build() {
-        guideHandler.removeCallbacks(guideAuto)
         root.removeAllViews()
         renderBottomNav()
         root.addView(header())
@@ -1710,6 +1673,9 @@ class WarningActivity : Activity() {
     private fun engage() {
         if (cancelled) return
         Prefs.startDanger(this, minutes.coerceIn(1L, 1440L))
+        // v3.2: service is fully stopped while OFF; wake it now.
+        DangerService.wake()
+        NotifService.refreshNow()
         startActivity(Intent(this, DangerHomeActivity::class.java))
         finish()
     }

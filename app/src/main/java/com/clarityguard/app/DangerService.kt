@@ -71,7 +71,6 @@ class DangerService : AccessibilityService() {
     private var lastPowerBlockAt = 0L
     private var powerKeyCounted = false
     private var lastAdminPollAt = 0L
-    private var lastUpdaterCheckAt = 0L
     private var lastEventKey = ""
     private var lastEventAt = 0L
     private var whitelistCache: Set<String> = emptySet()
@@ -120,39 +119,89 @@ class DangerService : AccessibilityService() {
                 }
                 // Daily-ish update check (throttled inside,
                 // deferred while Danger runs, v2.5).
-                if (!active && nowMs() - lastUpdaterCheckAt > 1_800_000L) {
-                    lastUpdaterCheckAt = nowMs()
-                    Updater.checkAsync(this@DangerService)
-                }
                 wasActive = active
                 val now = System.currentTimeMillis()
-                if (now - lastHeartbeatAt > 30_000L) {
+                if (active && now - lastHeartbeatAt > 30_000L) {
                     lastHeartbeatAt = now
                     Prefs.recordHeartbeat(this@DangerService)
                 }
             } catch (e: Exception) {
                 Prefs.recordError(this@DangerService, "watchdog", e)
             }
-            handler.postDelayed(
-                this,
-                // v3.2: event-driven enforcement; watchdog is only
-                // a backup. OFF = near-passive 30s tick (was 5s +
-                // heartbeat disk write + updater check each tick).
-                if (active) 600L else 30_000L
-            )
+            if (active) {
+                handler.postDelayed(this, 600L)
+            } else {
+                // v3.2 (Sakib): Danger OFF = ALL load stopped.
+                // Watchdog ends, accessibility events are turned
+                // off, no heartbeat/polling/network. Warning
+                // screen wakes the service when Danger starts;
+                // onServiceConnected wakes it after boot/restart
+                // if Danger is still running.
+                stopAllLoad()
+            }
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         Prefs.recordHeartbeat(this)
+        registerScreenReceiver()
+        if (Prefs.dangerActive(this)) {
+            // Boot / service restart during Danger.
+            startWatchdog()
+            launchDanger("service-start", "")
+        } else {
+            // OFF: fully passive, zero background load.
+            stopAllLoad()
+        }
+    }
+
+    private fun startWatchdog() {
+        registerScreenReceiver()
+        try {
+            val info = serviceInfo
+            if (info != null) {
+                info.eventTypes =
+                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                serviceInfo = info
+            }
+        } catch (e: Exception) {
+        }
         if (!running) {
             running = true
+            handler.removeCallbacks(watchdog)
             handler.post(watchdog)
         }
-        registerScreenReceiver()
-        // Boot / service restart during Danger: go straight to Danger.
-        if (Prefs.dangerActive(this)) launchDanger("service-start", "")
+    }
+
+    private fun stopAllLoad() {
+        running = false
+        handler.removeCallbacks(watchdog)
+        try {
+            screenReceiver?.let { unregisterReceiver(it) }
+        } catch (e: Exception) {
+        }
+        screenReceiver = null
+        cancelPendingRelaunch()
+        removeOverlay()
+        try {
+            val info = serviceInfo
+            if (info != null && info.eventTypes != 0) {
+                info.eventTypes = 0
+                serviceInfo = info
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: DangerService? = null
+
+        /** Called when Danger starts (Warning screen). */
+        fun wake() {
+            instance?.startWatchdog()
+        }
     }
 
     override fun onInterrupt() {}
@@ -191,6 +240,7 @@ class DangerService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         running = false
         try {
             screenReceiver?.let { unregisterReceiver(it) }

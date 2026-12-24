@@ -19,13 +19,18 @@ class NotifService : NotificationListenerService() {
         android.os.Looper.getMainLooper()
     )
 
-    override fun onListenerConnected() = refresh(force = true)
+    override fun onListenerConnected() {
+        instance = this
+        if (Prefs.dangerActive(this)) refresh(force = true)
+    }
     override fun onNotificationPosted(sbn: StatusBarNotification?) =
         refresh()
     override fun onNotificationRemoved(sbn: StatusBarNotification?) =
         refresh()
 
     private fun refresh(force: Boolean = false) {
+        // v3.2: Danger OFF = no scan, no prefs write, no load.
+        if (!Prefs.dangerActive(this)) return
         val now = System.currentTimeMillis()
         if (!force && now - lastRefreshAt < 3_000L) {
             if (!pending) {
@@ -53,6 +58,14 @@ class NotifService : NotificationListenerService() {
             Prefs.setNotifications(this, lines)
         } catch (e: Exception) {
             Prefs.recordError(this, "notifListener", e)
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: NotifService? = null
+
+        fun refreshNow() {
+            instance?.refresh(force = true)
         }
     }
 }
