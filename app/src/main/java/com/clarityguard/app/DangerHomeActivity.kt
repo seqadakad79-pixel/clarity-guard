@@ -6,7 +6,13 @@ import android.appwidget.AppWidgetHost
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -17,12 +23,10 @@ import android.view.View
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.app.Activity
-import java.util.Locale
 
 /**
  * Danger Home (v2.0): ColorOS Super Power style, 2 swipe pages.
@@ -43,13 +47,10 @@ class DangerHomeActivity : Activity() {
     private lateinit var tvClock: TextView
     private lateinit var tvDate: TextView
     private lateinit var tvBattery: TextView
-    private lateinit var tvRemaining: TextView
-    private lateinit var ring: ProgressBar
+    private lateinit var snake: SnakeProgressView
     private var currentPage = 0
     private var wasActive = false
     private var lastLaunchAt = 0L
-    private var lastRemainingText = ""
-    private var ringAnimator: android.animation.ValueAnimator? = null
     private var detector: GestureDetector? = null
     private var widgetHost: AppWidgetHost? = null
     private var widgetArea: LinearLayout? = null
@@ -177,22 +178,20 @@ class DangerHomeActivity : Activity() {
         }
         tvDate = text("", 13f, Color.parseColor("#AEAEB2"))
         tvBattery = text("", 14f, Color.parseColor("#30D158"), bold = true)
-        ring = ProgressBar(
-            this, null, android.R.attr.progressBarStyleHorizontal
-        ).apply {
-            max = 1000
+        // v2.5 (Sakib): NO countdown text (it flickered ugly).
+        // Only a long snake loading animation, Google-style:
+        // a flowing wavy gradient line whose bright length is
+        // the remaining proportion, slithering continuously.
+        snake = SnakeProgressView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 10
-            ).apply { setMargins(60, 28, 60, 12) }
-        }
-        tvRemaining = text("", 13f, bold = true).apply {
-            typeface = android.graphics.Typeface.MONOSPACE
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                Util.dp(this@DangerHomeActivity, 26)
+            ).apply { setMargins(24, 30, 24, 6) }
         }
         page1.addView(tvClock)
         page1.addView(tvDate)
         page1.addView(tvBattery)
-        page1.addView(ring)
-        page1.addView(tvRemaining)
+        page1.addView(snake)
         page1.addView(notifBox())
         // Allowed apps centered vertically in the remaining
         // space (v2.4, Sakib): clock top, apps middle, slogan
@@ -341,11 +340,11 @@ class DangerHomeActivity : Activity() {
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(10, 20, 10, 20)
+                setPadding(6, 12, 6, 12)
                 isClickable = true
                 background = android.graphics.drawable
                     .GradientDrawable().apply {
-                        cornerRadius = 44f
+                        cornerRadius = 32f
                         setColor(Color.parseColor("#14FFFFFF"))
                         setStroke(2, Color.parseColor("#26FFFFFF"))
                     }
@@ -364,7 +363,7 @@ class DangerHomeActivity : Activity() {
                 setOnClickListener { launchApp(pkg, label) }
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
-                    setMargins(8, 8, 8, 8)
+                    setMargins(6, 6, 6, 6)
                     columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
             }
@@ -372,9 +371,9 @@ class DangerHomeActivity : Activity() {
                 val icon = Util.appIcon(this@DangerHomeActivity, pkg)
                 if (icon != null) setImageDrawable(icon)
                 else setImageResource(R.drawable.ic_shield)
-                layoutParams = LinearLayout.LayoutParams(120, 120)
+                layoutParams = LinearLayout.LayoutParams(88, 88)
             })
-            cell.addView(text(label, 12f).apply {
+            cell.addView(text(label, 11f).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
@@ -494,42 +493,9 @@ class DangerHomeActivity : Activity() {
             tvClock.text = Util.clockDigital() + " " + Util.amPm()
             tvDate.text = Util.dateLine() + " - Dhaka"
             tvBattery.text = Util.batteryText(this)
-            // Smart animated countdown (v2.4): digit slide/fade on
-            // each second change, smooth 900ms ring/bar motion,
-            // subtle pulse in the last minute. 1s tick only.
-            val remText = "Ends in " + formatRemaining(remaining)
-            if (remText != lastRemainingText) {
-                lastRemainingText = remText
-                tvRemaining.text = remText
-                tvRemaining.animate().cancel()
-                tvRemaining.translationY = 14f
-                tvRemaining.alpha = 0.35f
-                val pulse = remaining <= 60_000L
-                if (pulse) {
-                    tvRemaining.scaleX = 1.07f
-                    tvRemaining.scaleY = 1.07f
-                }
-                tvRemaining.animate().translationY(0f).alpha(1f)
-                    .scaleX(1f).scaleY(1f)
-                    .setDuration(340L).start()
-            }
-            val total = Prefs.dangerTotalMs(this)
-            val target = if (total > 0) {
-                ((remaining * 1000L) / total).toInt().coerceIn(0, 1000)
-            } else 1000
-            if (ring.progress != target) {
-                ringAnimator?.cancel()
-                ringAnimator = android.animation.ValueAnimator
-                    .ofInt(ring.progress, target).apply {
-                        duration = 900L
-                        interpolator =
-                            android.view.animation.DecelerateInterpolator()
-                        addUpdateListener {
-                            ring.progress = it.animatedValue as Int
-                        }
-                        start()
-                    }
-            }
+            snake.setTimes(
+                Prefs.dangerEnd(this), Prefs.dangerTotalMs(this)
+            )
             return true
         }
         if (wasActive) {
@@ -544,16 +510,6 @@ class DangerHomeActivity : Activity() {
         startActivity(Intent(this, MainActivity::class.java))
         finish()
         return false
-    }
-
-    private fun formatRemaining(ms: Long): String {
-        val s = (ms + 999L) / 1000L
-        return if (s >= 3600) {
-            String.format(Locale.US, "%d:%02d:%02d",
-                s / 3600, (s % 3600) / 60, s % 60)
-        } else {
-            String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
-        }
     }
 
     // Screen pinning (lock task): true nav disable. Device Owner =
@@ -602,5 +558,118 @@ class DangerHomeActivity : Activity() {
         private const val ID_GRID1 = 1001
         private const val ID_GRID2 = 1002
         private const val ID_NOTIF = 1004
+    }
+}
+
+/**
+ * Long snake loading animation (v2.5, Sakib: Google-style snake
+ * loading in long/linear form, no countdown text). A wavy
+ * gradient line slithers continuously; the bright portion's
+ * length is the remaining-time proportion, the elapsed portion
+ * stays dim, and a glowing head marks the boundary. Fraction is
+ * computed from the wall clock every frame, so motion is smooth
+ * with no per-second jumps. Animates only while visible.
+ */
+class SnakeProgressView(ctx: Context) : View(ctx) {
+    private var endAt = 0L
+    private var totalMs = 0L
+    private var running = false
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val snakePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#7DD3FC")
+    }
+    private val path = Path()
+
+    fun setTimes(end: Long, total: Long) {
+        endAt = end
+        totalMs = total
+        if (!running && visibility == VISIBLE) {
+            running = true
+            postInvalidateOnAnimation()
+        }
+    }
+
+    override fun onVisibilityChanged(v: View, visibility: Int) {
+        super.onVisibilityChanged(v, visibility)
+        running = visibility == VISIBLE && endAt > 0L
+        if (running) postInvalidateOnAnimation()
+    }
+
+    override fun onDetachedFromWindow() {
+        running = false
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val cy = h / 2f
+        val amp = h * 0.30f
+        val stroke = h * 0.20f
+        val remaining = endAt - System.currentTimeMillis()
+        val fraction = if (totalMs > 0L) {
+            (remaining.toFloat() / totalMs.toFloat())
+                .coerceIn(0f, 1f)
+        } else 1f
+        val headX = w * fraction
+        // Slither phase: one full wave travel every ~1.6s.
+        val phase = (System.currentTimeMillis() % 1600L) / 1600f *
+            (2f * Math.PI.toFloat())
+        val waves = 6f
+        fun waveY(x: Float): Float =
+            cy + amp * kotlin.math.sin(
+                (x / w) * waves * 2f * Math.PI.toFloat() - phase
+            )
+        // Dim full-length track wave (elapsed part shows through).
+        trackPaint.strokeWidth = stroke
+        trackPaint.color = Color.parseColor("#26262E")
+        path.reset()
+        var x = 0f
+        path.moveTo(0f, waveY(0f))
+        while (x < w) {
+            x = minOf(w, x + 6f)
+            path.lineTo(x, waveY(x))
+        }
+        canvas.drawPath(path, trackPaint)
+        // Bright snake over the remaining proportion.
+        if (headX > 2f) {
+            snakePaint.strokeWidth = stroke
+            snakePaint.shader = LinearGradient(
+                0f, 0f, w, 0f,
+                intArrayOf(
+                    Color.parseColor("#38BDF8"),
+                    Color.parseColor("#818CF8"),
+                    Color.parseColor("#E879F9")
+                ),
+                null, Shader.TileMode.CLAMP
+            )
+            path.reset()
+            path.moveTo(0f, waveY(0f))
+            x = 0f
+            while (x < headX) {
+                x = minOf(headX, x + 6f)
+                path.lineTo(x, waveY(x))
+            }
+            canvas.drawPath(path, snakePaint)
+            // Glowing head at the remaining boundary.
+            headPaint.alpha = 90
+            canvas.drawCircle(headX, waveY(headX), stroke * 1.5f,
+                headPaint)
+            headPaint.alpha = 255
+            canvas.drawCircle(headX, waveY(headX), stroke * 0.62f,
+                headPaint)
+        }
+        if (running && remaining > 0L) postInvalidateOnAnimation()
+        else running = false
     }
 }

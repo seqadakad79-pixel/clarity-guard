@@ -779,11 +779,11 @@ class WarningActivity : Activity() {
                 return
             }
             tvCount.text = secondsLeft.toString()
-            // Smart digit animation: pop + fade each second.
+            // Gentle scale only; no fade (v2.5: no flicker).
             tvCount.animate().cancel()
-            tvCount.scaleX = 1.25f; tvCount.scaleY = 1.25f
-            tvCount.alpha = 0.4f
-            tvCount.animate().scaleX(1f).scaleY(1f).alpha(1f)
+            tvCount.scaleX = 1.12f; tvCount.scaleY = 1.12f
+            tvCount.alpha = 1f
+            tvCount.animate().scaleX(1f).scaleY(1f)
                 .setDuration(380L)
                 .setInterpolator(
                     android.view.animation.DecelerateInterpolator()
