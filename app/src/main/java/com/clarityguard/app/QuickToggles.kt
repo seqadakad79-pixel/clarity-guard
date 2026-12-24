@@ -85,11 +85,11 @@ object QuickToggles {
         row.addView(toggleCell(activity, R.drawable.ic_data, "Mobile Data", flatTiles) {
             toggleMobileData(activity)
             refreshStates(activity, dataLabel[0], wifiLabel[0])
-        }.also { dataLabel[0] = it.findViewWithTag("toggleLabel") })
+        }.also { dataLabel[0] = it.findViewWithTag<TextView>("toggleLabel") })
         row.addView(toggleCell(activity, R.drawable.ic_wifi, "Wi-Fi", flatTiles) {
             toggleWifi(activity)
             refreshStates(activity, dataLabel[0], wifiLabel[0])
-        }.also { wifiLabel[0] = it.findViewWithTag("toggleLabel") })
+        }.also { wifiLabel[0] = it.findViewWithTag<TextView>("toggleLabel") })
         refreshStates(activity, dataLabel[0], wifiLabel[0])
         // Keep On/Off state fresh while the screen is open.
         val refresher = object : Runnable {
