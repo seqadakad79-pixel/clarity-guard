@@ -312,7 +312,8 @@ class DangerHomeActivity : Activity() {
                 runOnUiThread {
                     toast(
                         if (ok) "Request sent. Admin will review."
-                        else "Request failed. Call or WhatsApp " +
+                        else "Request failed (" +
+                            AdminApi.lastError + "). Call/WhatsApp " +
                             AdminApi.ADMIN_PHONE_DISPLAY
                     )
                 }

@@ -92,34 +92,58 @@ object Util {
         val system: Boolean
     )
 
-    /** All installed apps with real icons (user apps first, A-Z). */
+    /** Launchable apps only (v3.1 fix: loading every package +
+     *  icon, incl. hundreds of system apps, made the picker
+     *  appear stuck/empty on ColorOS). MAIN/LAUNCHER query is
+     *  fast and matches what the user can actually open. */
     fun installedApps(ctx: Context, includeSystem: Boolean): List<AppInfo> {
         val pm = ctx.packageManager
-        val out = ArrayList<AppInfo>()
+        val out = LinkedHashMap<String, AppInfo>()
         try {
-            for (ai in pm.getInstalledApplications(0)) {
-                if (ai.packageName == ctx.packageName) continue
-                val system = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            val intent = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+            for (ri in pm.queryIntentActivities(intent, 0)) {
+                val ai = ri.activityInfo?.applicationInfo ?: continue
+                val pkg = ai.packageName
+                if (pkg == ctx.packageName || out.containsKey(pkg)) continue
+                val system =
+                    (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                 if (system && !includeSystem) continue
-                if (pm.getLaunchIntentForPackage(ai.packageName) == null &&
-                    !system
-                ) {
-                    // Still list user apps without a launcher entry.
-                }
-                out.add(
-                    AppInfo(
+                out[pkg] = AppInfo(
+                    label = try {
+                        ri.loadLabel(pm).toString()
+                    } catch (e: Exception) { pkg },
+                    pkg = pkg,
+                    icon = try { ri.loadIcon(pm) }
+                           catch (e: Exception) { null },
+                    system = system
+                )
+            }
+        } catch (e: Exception) {
+            Prefs.recordError(ctx, "installedApps", e)
+        }
+        if (out.isEmpty()) {
+            // Fallback: never show an empty All tab.
+            try {
+                for (ai in pm.getInstalledApplications(0)) {
+                    if (ai.packageName == ctx.packageName) continue
+                    if (pm.getLaunchIntentForPackage(ai.packageName)
+                        == null) continue
+                    val system = (ai.flags and
+                        ApplicationInfo.FLAG_SYSTEM) != 0
+                    out[ai.packageName] = AppInfo(
                         label = pm.getApplicationLabel(ai).toString(),
                         pkg = ai.packageName,
                         icon = try { pm.getApplicationIcon(ai) }
                                catch (e: Exception) { null },
                         system = system
                     )
-                )
+                }
+            } catch (e: Exception) {
+                Prefs.recordError(ctx, "installedAppsFallback", e)
             }
-        } catch (e: Exception) {
-            Prefs.recordError(ctx, "installedApps", e)
         }
-        return out.sortedWith(
+        return out.values.sortedWith(
             compareBy<AppInfo> { it.system }
                 .thenBy { it.label.lowercase() }
         )

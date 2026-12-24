@@ -800,7 +800,8 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     toast(
                         if (ok) "Request sent. Admin will review."
-                        else "Request failed. Call or WhatsApp " +
+                        else "Request failed (" +
+                            AdminApi.lastError + "). Call/WhatsApp " +
                             AdminApi.ADMIN_PHONE_DISPLAY
                     )
                 }
@@ -1200,7 +1201,7 @@ class PickerActivity : Activity() {
             setTextColor(Color.parseColor("#111827"))
         })
         countLine = TextView(this).apply {
-            text = "…"
+            text = "Loading apps…"
             textSize = 12f
             setTextColor(Color.parseColor("#6B7280"))
             setPadding(0, 4, 0, 14)
@@ -1303,10 +1304,17 @@ class PickerActivity : Activity() {
     private fun load() {
         // Load everything once; tabs filter locally (fast, no reload).
         Thread {
-            val loaded = Util.installedApps(this, true)
+            val loaded = try {
+                Util.installedApps(this, true)
+            } catch (e: Exception) {
+                Prefs.recordError(this, "pickerLoad", e)
+                emptyList()
+            }
             runOnUiThread {
-                apps = loaded
-                render()
+                if (!isFinishing) {
+                    apps = loaded
+                    render()
+                }
             }
         }.start()
     }
@@ -1315,7 +1323,7 @@ class PickerActivity : Activity() {
         val base = when (tab) {
             1 -> apps.filter { selected.contains(it.pkg) }
             2 -> apps.filter { it.system }
-            else -> apps.filter { !it.system }
+            else -> apps.filter { !it.system }.ifEmpty { apps }
         }
         return base.filter {
             query.isEmpty() || it.label.lowercase().contains(query) ||
@@ -1374,7 +1382,8 @@ class PickerActivity : Activity() {
         val selected = Prefs.whitelist(this).toMutableSet()
         renderTabs(selected)
         val shown = tabApps(selected)
-        countLine.text = selected.size.toString() + " selected"
+        countLine.text = apps.size.toString() + " apps  •  " +
+            selected.size.toString() + " selected"
         gridBox.removeAllViews()
         if (shown.isEmpty()) {
             gridBox.addView(TextView(this).apply {

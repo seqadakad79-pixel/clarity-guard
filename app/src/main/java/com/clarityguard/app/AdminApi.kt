@@ -10,6 +10,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * Admin panel link (v2.6, Sakib): unlock requests, user
@@ -57,41 +60,124 @@ object AdminApi {
         "?"
     }
 
-    private fun post(path: String, body: JSONObject): JSONObject? {
-        val conn = URL(ADMIN_API_BASE + path).openConnection()
-            as HttpURLConnection
-        try {
-            conn.requestMethod = "POST"
-            conn.connectTimeout = 8_000
-            conn.readTimeout = 8_000
-            conn.doOutput = true
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.setRequestProperty("User-Agent", "DangerGuard")
-            conn.outputStream.use {
-                it.write(body.toString().toByteArray())
-            }
-            if (conn.responseCode !in 200..299) return null
-            val text = conn.inputStream.bufferedReader().readText()
-            return if (text.isBlank()) JSONObject() else JSONObject(text)
-        } finally {
-            conn.disconnect()
+    @Volatile var lastError: String = ""
+        private set
+    @Volatile private var challengeCookie: String = ""
+
+    private fun hexBytes(hex: String): ByteArray =
+        ByteArray(hex.length / 2) {
+            hex.substring(it * 2, it * 2 + 2).toInt(16).toByte()
         }
+
+    /** InfinityFree serves an AES JS challenge (aes.js) instead
+     *  of JSON to non-browser clients: cookie value is
+     *  AES-128-CBC-decrypt(c, key=a, iv=b), then reload ?i=1.
+     *  v3.1: solve it natively and retry with the cookie -
+     *  this was why Unlock Request always showed "failed". */
+    private fun solveChallenge(html: String): String? = try {
+        fun grab(name: String): String? =
+            Regex(name + "=toNumbers\\(\"([0-9a-fA-F]+)\"\)")
+                .find(html)?.groupValues?.get(1)
+        val a = grab("a"); val b = grab("b"); val c = grab("c")
+        val cookieName = Regex("document\\.cookie=\"([^=]+)=")
+            .find(html)?.groupValues?.get(1)
+        if (a == null || b == null || c == null ||
+            cookieName == null) null else {
+            val cipher = Cipher.getInstance("AES/CBC/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                SecretKeySpec(hexBytes(a), "AES"),
+                IvParameterSpec(hexBytes(b))
+            )
+            val value = cipher.doFinal(hexBytes(c))
+                .joinToString("") { "%02x".format(it) }
+            "$cookieName=$value"
+        }
+    } catch (e: Exception) {
+        null
     }
 
-    private fun get(path: String): JSONObject? {
-        val conn = URL(ADMIN_API_BASE + path).openConnection()
-            as HttpURLConnection
-        try {
-            conn.connectTimeout = 8_000
-            conn.readTimeout = 8_000
-            conn.setRequestProperty("User-Agent", "DangerGuard")
-            if (conn.responseCode != 200) return null
-            val text = conn.inputStream.bufferedReader().readText()
-            return if (text.isBlank()) null else JSONObject(text)
-        } finally {
-            conn.disconnect()
+    private fun request(
+        method: String, path: String, body: JSONObject?
+    ): JSONObject? {
+        var url = ADMIN_API_BASE + path
+        repeat(3) { attempt ->
+            val conn = URL(url).openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = method
+                conn.connectTimeout = 12_000
+                conn.readTimeout = 12_000
+                conn.instanceFollowRedirects = false
+                conn.setRequestProperty(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 11; " + Build.MODEL +
+                        ") AppleWebKit/537.36 (KHTML, like Gecko) " +
+                        "Chrome/120.0 Mobile Safari/537.36"
+                )
+                conn.setRequestProperty("Accept", "application/json")
+                if (challengeCookie.isNotEmpty()) {
+                    conn.setRequestProperty("Cookie", challengeCookie)
+                }
+                if (body != null) {
+                    conn.doOutput = true
+                    conn.setRequestProperty(
+                        "Content-Type", "application/json")
+                    conn.outputStream.use {
+                        it.write(body.toString().toByteArray())
+                    }
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..399) conn.inputStream
+                             else conn.errorStream
+                val text = stream?.bufferedReader()?.readText() ?: ""
+                if (text.contains("slowAES.decrypt") ||
+                    text.contains("/aes.js")) {
+                    val solved = solveChallenge(text)
+                    if (solved != null && attempt < 2) {
+                        challengeCookie = solved
+                        url = ADMIN_API_BASE + path +
+                            (if (path.contains("?")) "&i=1" else "?i=1")
+                        return@repeat
+                    }
+                    lastError = "challenge"
+                    return null
+                }
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location")
+                    if (loc != null && attempt < 2) {
+                        url = if (loc.startsWith("http")) loc
+                              else "https://dangerguard." +
+                                  "infinityfreeapp.com" + loc
+                        return@repeat
+                    }
+                }
+                if (code !in 200..299) {
+                    lastError = "HTTP $code"
+                    return null
+                }
+                val json = if (text.isBlank()) JSONObject()
+                           else JSONObject(text)
+                if (!json.optBoolean("ok", true)) {
+                    lastError = json.optString("error", "server")
+                    return null
+                }
+                lastError = ""
+                return json
+            } catch (e: Exception) {
+                lastError = e.javaClass.simpleName
+                if (attempt == 2) return null
+            } finally {
+                conn.disconnect()
+            }
         }
+        return null
     }
+
+    private fun post(path: String, body: JSONObject): JSONObject? =
+        request("POST", path, body)
+
+    private fun get(path: String): JSONObject? =
+        request("GET", path, null)
 
     /** Register/refresh user info. Callback on background thread. */
     fun registerAsync(ctx: Context, done: ((Boolean) -> Unit)? = null) {
@@ -140,6 +226,14 @@ object AdminApi {
         val app = ctx.applicationContext
         Thread {
             val ok = try {
+                // Register first so the panel knows this user.
+                post("/register.php", JSONObject().apply {
+                    put("device_id", deviceId(app))
+                    put("name", Prefs.userName(app))
+                    put("phone", Prefs.userPhone(app))
+                    put("model", Build.MANUFACTURER + " " + Build.MODEL)
+                    put("app_version", appVersion(app))
+                })
                 val remaining = (Prefs.dangerEnd(app) -
                     System.currentTimeMillis()).coerceAtLeast(0L)
                 post("/unlock-request.php", JSONObject().apply {
