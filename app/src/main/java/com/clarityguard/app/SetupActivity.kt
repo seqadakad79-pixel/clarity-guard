@@ -23,6 +23,8 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import android.view.GestureDetector
+import android.view.MotionEvent
 
 /**
  * Setup screen (v2.0, Danger-only): permission checklist, allowed
@@ -40,13 +42,14 @@ class MainActivity : Activity() {
         if (redirectIfDanger()) return
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(44, 36, 44, 44)
+            setPadding(36, 28, 36, 36)
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    Color.parseColor("#EAF1FF"),
-                    Color.parseColor("#F4F6FB"),
-                    Color.parseColor("#F1EAFE")
+                    Color.parseColor("#070B1E"),
+                    Color.parseColor("#101736"),
+                    Color.parseColor("#1B0F33"),
+                    Color.parseColor("#05070F")
                 )
             )
         }
@@ -145,7 +148,7 @@ class MainActivity : Activity() {
     // ---- small UI helpers ----
     private fun label(
         s: String, size: Float = 15f, bold: Boolean = false,
-        color: Int = Color.parseColor("#17202B")
+        color: Int = Color.parseColor("#F5F7FF")
     ): TextView = TextView(this).apply {
         text = s
         textSize = size
@@ -157,11 +160,11 @@ class MainActivity : Activity() {
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(36, 28, 36, 28)
-        elevation = 6f
+        elevation = 18f
         background = GradientDrawable().apply {
-            cornerRadius = 48f
-            setColor(Color.WHITE)
-            setStroke(2, Color.parseColor("#E3EAF6"))
+            cornerRadius = 56f
+            setColor(Color.argb(38, 255, 255, 255))
+            setStroke(2, Color.argb(70, 255, 255, 255))
         }
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -179,7 +182,7 @@ class MainActivity : Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             isClickable = true
             setTextColor(if (primary) Color.WHITE
-                         else Color.parseColor("#0B5ED7"))
+                         else Color.parseColor("#DCE8FF"))
             background = if (primary) GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(
@@ -189,7 +192,8 @@ class MainActivity : Activity() {
             ).apply { cornerRadius = 40f }
             else GradientDrawable().apply {
                 cornerRadius = 40f
-                setColor(Color.parseColor("#E8F0FE"))
+                setColor(Color.argb(42, 255, 255, 255))
+                setStroke(2, Color.argb(60, 255, 255, 255))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 132
@@ -229,7 +233,7 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         col.addView(label(title, 16f, bold = true))
-        col.addView(label(hint, 13f, color = Color.parseColor("#5F6B7A")))
+        if (hint.isNotEmpty()) col.addView(label(hint, 12f, color = Color.parseColor("#A9B4D0")))
         row.addView(col)
         row.addView(label("›", 22f, color = Color.parseColor("#8E8E93")))
         return row
@@ -251,11 +255,11 @@ class MainActivity : Activity() {
         })
         root.addView(header)
         root.addView(label(
-            "Danger Lock - Stay Focus Your Goal", 15f,
-            color = Color.parseColor("#5F6B7A")
+            "Stay Focus Your Goal", 14f,
+            color = Color.parseColor("#A9B4D0")
         ))
-        root.addView(label(diagnosticsLine(), 12f,
-            color = Color.parseColor("#5F6B7A")))
+        root.addView(label(diagnosticsLine(), 10f,
+            color = Color.parseColor("#7E8AA8")))
 
         // Update banner (v2.5): only when a newer release exists.
         Updater.pendingUpdate(this)?.let { (tag, _) ->
@@ -281,7 +285,7 @@ class MainActivity : Activity() {
                     tag.removePrefix("v"),
                 17f, bold = true, color = Color.WHITE))
             banner.addView(label(
-                "Tap to download and install the update.",
+                "Tap to update",
                 14f, color = Color.WHITE))
             root.addView(banner)
         }
@@ -291,12 +295,12 @@ class MainActivity : Activity() {
         perm.addView(label("Setup", 18f, bold = true))
         perm.addView(checkRow(
             "Accessibility service", Util.accessibilityEnabled(this),
-            "Required. Enforces Danger Lock."
+            ""
         ) { openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) })
         perm.addView(checkRow(
             "Display over other apps",
             Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this),
-            "Required. Covers the screen if a launch is delayed."
+            ""
         ) {
             openSettings(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -305,7 +309,7 @@ class MainActivity : Activity() {
         })
         perm.addView(checkRow(
             "Device Admin (optional)", Util.isDeviceAdmin(this),
-            "Stops uninstall during Danger Lock."
+            "Optional"
         ) {
             try {
                 startActivity(
@@ -325,14 +329,11 @@ class MainActivity : Activity() {
         })
         perm.addView(checkRow(
             "Home app", Util.isDefaultHome(this),
-            "Strongly recommended. During Danger, Home opens the " +
-                "Danger screen; while Danger is off, Home goes to " +
-                "your normal ColorOS home."
+            "Recommended"
         ) { openHomeSettings() })
         perm.addView(checkRow(
             "Battery / autostart", false,
-            "ColorOS: allow autostart + no battery restriction, so " +
-                "Danger resumes fast after restart."
+            "Autostart • Unrestricted"
         ) {
             openSettings(
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -346,12 +347,7 @@ class MainActivity : Activity() {
         val danger = card()
         danger.addView(label("Danger Lock", 18f, bold = true))
         val allowed = Prefs.whitelist(this).size
-        danger.addView(label(
-            "$allowed allowed app(s) selected. Only these plus Phone, " +
-                "emergency and keyboard will work.", 14f,
-            color = Color.parseColor("#5F6B7A")
-        ))
-        danger.addView(button("Select allowed apps") {
+        danger.addView(button("Apps  •  $allowed selected") {
             startActivity(Intent(this, PickerActivity::class.java))
         })
         danger.addView(label("Duration", 16f, bold = true))
@@ -383,24 +379,26 @@ class MainActivity : Activity() {
                     ).apply { cornerRadius = 36f }
                 else GradientDrawable().apply {
                     cornerRadius = 36f
-                    setColor(Color.parseColor("#E8F0FE"))
+                    setColor(Color.argb(42,255,255,255))
                 }
                 setTextColor(
                     if (durationMinutes == mins) Color.WHITE
-                    else Color.parseColor("#0B5ED7")
+                    else Color.parseColor("#DCE8FF")
                 )
             })
         }
         danger.addView(presets)
         val etMinutes = EditText(this).apply {
-            hint = "Or type minutes - max 1440 (24 hours)"
+            hint = "Minutes (max 1440)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(durationMinutes.toString())
             setPadding(40, 34, 40, 34)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#A9B4D0"))
             background = GradientDrawable().apply {
                 cornerRadius = 36f
-                setColor(Color.parseColor("#F2F5FC"))
-                setStroke(2, Color.parseColor("#D9E4F5"))
+                setColor(Color.argb(42,255,255,255))
+                setStroke(2, Color.argb(60,255,255,255))
             }
         }
         danger.addView(etMinutes)
@@ -409,17 +407,12 @@ class MainActivity : Activity() {
         ) { Prefs.setAllowSms(this, it) })
         // v2.1: Pin toggle REMOVED - screen pinning blocked allowed
         // apps from opening. Enforcement + Home app is the lock.
-        danger.addView(button("Add widget to Danger screen") {
+        danger.addView(button("Widget") {
             Widgets.startPick(this, Widgets.host(this))
         })
-        danger.addView(label(
-            Prefs.widgetIds(this).size.toString() +
-                " widget(s) on Danger page 2. Long-press a widget " +
-                "there to remove it.", 13f,
-            color = Color.parseColor("#5F6B7A")
-        ))
+
         danger.addView(button(
-            "Notification access (optional)"
+            "Notifications"
         ) {
             try {
                 startActivity(Intent(
@@ -447,18 +440,15 @@ class MainActivity : Activity() {
         // Contact admin (v2.6): unlock request, call, WhatsApp,
         // user info. Number shown exactly as Sakib gave it.
         val contact = card()
-        contact.addView(label("Contact Admin", 18f, bold = true))
+        contact.addView(label("Admin", 18f, bold = true))
         val who = Prefs.userName(this)
         contact.addView(label(
-            (if (who.isEmpty()) "Your info: not set"
-             else "Your info: $who" +
-                 (if (Prefs.userPhone(this).isEmpty()) ""
-                  else " • " + Prefs.userPhone(this))) +
-                "\nDevice code: " + AdminApi.deviceCode(this) +
-                "\nAdmin: " + AdminApi.ADMIN_PHONE_DISPLAY,
-            14f, color = Color.parseColor("#5F6B7A")
+            (if (who.isEmpty()) "Info not set" else who) +
+                "  •  " + AdminApi.deviceCode(this) +
+                "\n" + AdminApi.ADMIN_PHONE_DISPLAY,
+            13f, color = Color.parseColor("#A9B4D0")
         ))
-        contact.addView(button("Edit your name & phone") {
+        contact.addView(button("My info") {
             userInfoDialog(firstTime = false)
         })
         contact.addView(button("Unlock Request") {
@@ -474,7 +464,7 @@ class MainActivity : Activity() {
             }
         })
         contact.addView(button(
-            "Call Admin " + AdminApi.ADMIN_PHONE_DISPLAY
+            "Call " + AdminApi.ADMIN_PHONE_DISPLAY
         ) {
             try {
                 startActivity(AdminApi.callIntent())
@@ -482,7 +472,7 @@ class MainActivity : Activity() {
                 toast("Call " + AdminApi.ADMIN_PHONE_DISPLAY)
             }
         })
-        contact.addView(button("WhatsApp Admin") {
+        contact.addView(button("WhatsApp") {
             try {
                 startActivity(AdminApi.whatsAppIntent(this))
             } catch (e: Exception) {
@@ -495,11 +485,9 @@ class MainActivity : Activity() {
         root.addView(contact)
 
         root.addView(label(
-            "No exit until the timer ends - not even with the PIN. " +
-                "If the phone turns off, Danger resumes after restart; " +
-                "off-time counts.", 13f,
-            color = Color.parseColor("#5F6B7A")
-        ))
+            "No exit until timer ends.", 12f,
+            color = Color.parseColor("#A9B4D0")
+        ).apply { gravity = Gravity.CENTER })
         root.addView(label(
             "Created by Ruhan", 12f,
             color = Color.parseColor("#8E97A5")
@@ -530,21 +518,10 @@ class MainActivity : Activity() {
 
     private fun diagnosticsLine(): String {
         val acc = if (Util.accessibilityEnabled(this)) "ON" else "OFF"
-        val last = Prefs.lastBlocked(this)
-        val danger = if (Prefs.dangerActive(this)) "Danger ON"
-            else "Danger OFF (service passive)"
-        return "Diagnostics: $danger, Accessibility $acc" +
-            (if (last.isEmpty()) "" else ", last blocked: $last") +
-            ", escape attempts blocked: " + Prefs.escapeCount(this) +
-            ", power menu blocked: " + Prefs.powerBlockedCount(this) +
-            ", off-launch blocked: " +
-            Prefs.offLaunchBlockedCount(this) +
-            (if (Prefs.lastLaunchReason(this).isEmpty()) ""
-             else " (last: " + Prefs.lastLaunchReason(this) + ")") +
+        return "v2.9  •  Accessibility $acc  •  Blocked " +
+            Prefs.escapeCount(this) +
             (if (Prefs.lastError(this).isEmpty()) ""
-             else "\nLast error: " + Prefs.lastError(this)) +
-            (if (Prefs.trail(this).isEmpty()) ""
-             else "\nForeground trail:\n" + Prefs.trail(this))
+             else "  •  " + Prefs.lastError(this))
     }
 
     private fun startFlow(minutes: Long) {
@@ -721,13 +698,16 @@ class MainActivity : Activity() {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }
 
-/** Allowed-apps picker: device apps, real icons, search, checkboxes. */
+/** Allowed-apps picker v2.9: tabs (All / Selected / System),
+ *  swipe or tap, 4-column glass grid, real icons, minimal text. */
 class PickerActivity : Activity() {
 
-    private lateinit var listBox: LinearLayout
+    private lateinit var gridBox: LinearLayout
+    private lateinit var tabBar: LinearLayout
+    private lateinit var countLine: TextView
     private var apps: List<Util.AppInfo> = emptyList()
     private var query = ""
-    private var showSystem = false
+    private var tab = 0 // 0 All, 1 Selected, 2 System
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -738,26 +718,47 @@ class PickerActivity : Activity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 32, 40, 32)
+            setPadding(34, 30, 34, 28)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#070B1E"),
+                    Color.parseColor("#121A3D"),
+                    Color.parseColor("#1B0F33"),
+                    Color.parseColor("#05070F")
+                )
+            )
         }
         root.addView(TextView(this).apply {
-            text = "Select allowed apps"
-            textSize = 22f
+            text = "Apps"
+            textSize = 28f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(Color.parseColor("#17202B"))
+            setTextColor(Color.WHITE)
         })
-        root.addView(TextView(this).apply {
-            text = "Only these apps will work during Danger Lock."
-            textSize = 13f
-            setTextColor(Color.parseColor("#5F6B7A"))
-        })
+        countLine = TextView(this).apply {
+            text = "…"
+            textSize = 12f
+            setTextColor(Color.parseColor("#A9B4D0"))
+            setPadding(0, 4, 0, 14)
+        }
+        root.addView(countLine)
+        // Minimal search: icon + short hint, glass pill.
         root.addView(EditText(this).apply {
-            hint = "Search apps"
+            hint = "⌕  Search"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#8E9BB8"))
+            textSize = 15f
+            setPadding(42, 30, 42, 30)
+            background = GradientDrawable().apply {
+                cornerRadius = 44f
+                setColor(Color.argb(40, 255, 255, 255))
+                setStroke(2, Color.argb(65, 255, 255, 255))
+            }
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun afterTextChanged(
                     s: android.text.Editable?
                 ) {
-                    query = s?.toString()?.lowercase() ?: ""
+                    query = s?.toString()?.lowercase()?.trim() ?: ""
                     render()
                 }
                 override fun beforeTextChanged(
@@ -768,31 +769,48 @@ class PickerActivity : Activity() {
                 ) {}
             })
         })
-        val sysRow = LinearLayout(this).apply {
+        tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 22, 0, 18)
         }
-        sysRow.addView(TextView(this).apply {
-            text = "Show system apps"
-            layoutParams = LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        sysRow.addView(Switch(this).apply {
-            setOnCheckedChangeListener { _, v ->
-                showSystem = v
-                load()
-            }
-        })
-        root.addView(sysRow)
-        listBox = LinearLayout(this).apply {
+        root.addView(tabBar)
+        gridBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        root.addView(ScrollView(this).apply {
+        val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             )
-            addView(listBox)
-        })
+            isFillViewport = true
+            addView(gridBox)
+        }
+        // Swipe left/right changes tab.
+        val detector = GestureDetector(this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onFling(
+                    e1: MotionEvent?, e2: MotionEvent,
+                    vx: Float, vy: Float
+                ): Boolean {
+                    val dx = e2.x - (e1?.x ?: e2.x)
+                    val dy = e2.y - (e1?.y ?: e2.y)
+                    if (kotlin.math.abs(dx) > 140 &&
+                        kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.6f
+                    ) {
+                        val next = if (dx < 0) tab + 1 else tab - 1
+                        if (next in 0..2) {
+                            tab = next
+                            render(animateFrom = if (dx < 0) 1 else -1)
+                            return true
+                        }
+                    }
+                    return false
+                }
+            })
+        scroll.setOnTouchListener { _, e ->
+            detector.onTouchEvent(e)
+            false
+        }
+        root.addView(scroll)
         root.addView(TextView(this).apply {
             text = "Done"
             gravity = Gravity.CENTER
@@ -800,16 +818,18 @@ class PickerActivity : Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             isClickable = true
+            elevation = 16f
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(
                     Color.parseColor("#2563EB"),
-                    Color.parseColor("#7C3AED")
+                    Color.parseColor("#7C3AED"),
+                    Color.parseColor("#DB2777")
                 )
-            ).apply { cornerRadius = 40f }
+            ).apply { cornerRadius = 44f }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 132
-            ).apply { setMargins(0, 16, 0, 8) }
+            ).apply { setMargins(0, 18, 0, 4) }
             setOnClickListener { finish() }
         })
         setContentView(root)
@@ -817,8 +837,9 @@ class PickerActivity : Activity() {
     }
 
     private fun load() {
+        // Load everything once; tabs filter locally (fast, no reload).
         Thread {
-            val loaded = Util.installedApps(this, showSystem)
+            val loaded = Util.installedApps(this, true)
             runOnUiThread {
                 apps = loaded
                 render()
@@ -826,58 +847,178 @@ class PickerActivity : Activity() {
         }.start()
     }
 
-    private fun render() {
-        if (!::listBox.isInitialized) return
-        listBox.removeAllViews()
-        val selected = Prefs.whitelist(this).toMutableSet()
-        val shown = apps.filter {
+    private fun tabApps(selected: Set<String>): List<Util.AppInfo> {
+        val base = when (tab) {
+            1 -> apps.filter { selected.contains(it.pkg) }
+            2 -> apps.filter { it.system }
+            else -> apps.filter { !it.system }
+        }
+        return base.filter {
             query.isEmpty() || it.label.lowercase().contains(query) ||
                 it.pkg.contains(query)
         }
-        listBox.addView(TextView(this).apply {
-            text = "${shown.size} apps, ${selected.size} selected"
-            textSize = 12f
-            setTextColor(Color.parseColor("#5F6B7A"))
-            setPadding(0, 10, 0, 10)
-        })
-        for (app in shown) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, 12, 0, 12)
-            }
-            row.addView(ImageView(this).apply {
-                if (app.icon != null) setImageDrawable(app.icon)
-                else setImageResource(R.drawable.ic_shield)
-                layoutParams = LinearLayout.LayoutParams(96, 96)
-            })
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(24, 0, 0, 0)
-                layoutParams = LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            col.addView(TextView(this).apply {
-                text = app.label
-                textSize = 15f
-                setTextColor(Color.parseColor("#17202B"))
-            })
-            col.addView(TextView(this).apply {
-                text = app.pkg
-                textSize = 11f
-                setTextColor(Color.parseColor("#8E8E93"))
-            })
-            row.addView(col)
-            row.addView(CheckBox(this).apply {
-                isChecked = selected.contains(app.pkg)
-                setOnCheckedChangeListener { _, checked ->
-                    val set = Prefs.whitelist(this@PickerActivity)
-                        .toMutableSet()
-                    if (checked) set.add(app.pkg) else set.remove(app.pkg)
-                    Prefs.setWhitelist(this@PickerActivity, set)
+    }
+
+    private fun renderTabs(selected: Set<String>) {
+        tabBar.removeAllViews()
+        val counts = listOf(
+            apps.count { !it.system },
+            selected.size,
+            apps.count { it.system }
+        )
+        val names = listOf("All", "Selected", "System")
+        for (i in 0..2) {
+            val active = tab == i
+            tabBar.addView(TextView(this).apply {
+                text = names[i] + "  " + counts[i]
+                gravity = Gravity.CENTER
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                isClickable = true
+                setTextColor(
+                    if (active) Color.WHITE
+                    else Color.parseColor("#A9B4D0")
+                )
+                elevation = if (active) 14f else 0f
+                background = if (active) GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(
+                        Color.parseColor("#2563EB"),
+                        Color.parseColor("#7C3AED")
+                    )
+                ).apply { cornerRadius = 42f }
+                else GradientDrawable().apply {
+                    cornerRadius = 42f
+                    setColor(Color.argb(34, 255, 255, 255))
+                    setStroke(2, Color.argb(55, 255, 255, 255))
+                }
+                layoutParams = LinearLayout.LayoutParams(0, 112, 1f)
+                    .apply { setMargins(6, 0, 6, 0) }
+                setOnClickListener {
+                    if (tab != i) {
+                        val dir = if (i > tab) 1 else -1
+                        tab = i
+                        render(animateFrom = dir)
+                    }
                 }
             })
-            listBox.addView(row)
+        }
+    }
+
+    private fun render(animateFrom: Int = 0) {
+        if (!::gridBox.isInitialized) return
+        val selected = Prefs.whitelist(this).toMutableSet()
+        renderTabs(selected)
+        val shown = tabApps(selected)
+        countLine.text = selected.size.toString() + " selected"
+        gridBox.removeAllViews()
+        if (shown.isEmpty()) {
+            gridBox.addView(TextView(this).apply {
+                text = if (tab == 1) "Nothing selected yet"
+                       else "No apps"
+                gravity = Gravity.CENTER
+                textSize = 14f
+                setTextColor(Color.parseColor("#8E9BB8"))
+                setPadding(0, 90, 0, 90)
+            })
+        }
+        // 4-column glass grid, real icons, tiny labels, check badge.
+        var row: LinearLayout? = null
+        shown.forEachIndexed { idx, app ->
+            if (idx % 4 == 0) {
+                row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                gridBox.addView(row)
+            }
+            val isSel = selected.contains(app.pkg)
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(8, 22, 8, 16)
+                isClickable = true
+                elevation = if (isSel) 14f else 4f
+                background = GradientDrawable().apply {
+                    cornerRadius = 44f
+                    if (isSel) {
+                        setColor(Color.argb(72, 99, 102, 241))
+                        setStroke(3, Color.parseColor("#8B5CF6"))
+                    } else {
+                        setColor(Color.argb(30, 255, 255, 255))
+                        setStroke(2, Color.argb(48, 255, 255, 255))
+                    }
+                }
+                layoutParams = LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { setMargins(7, 7, 7, 7) }
+                setOnClickListener {
+                    val set = Prefs.whitelist(this@PickerActivity)
+                        .toMutableSet()
+                    if (set.contains(app.pkg)) set.remove(app.pkg)
+                    else set.add(app.pkg)
+                    Prefs.setWhitelist(this@PickerActivity, set)
+                    Util.vibrate(this@PickerActivity, 30L)
+                    render()
+                }
+            }
+            val iconWrap = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(118, 118)
+            }
+            iconWrap.addView(ImageView(this).apply {
+                if (app.icon != null) setImageDrawable(app.icon)
+                else setImageResource(R.drawable.ic_shield)
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    118, 118
+                )
+            })
+            if (isSel) {
+                iconWrap.addView(TextView(this).apply {
+                    text = "✓"
+                    gravity = Gravity.CENTER
+                    textSize = 13f
+                    setTypeface(
+                        typeface, android.graphics.Typeface.BOLD
+                    )
+                    setTextColor(Color.WHITE)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#22C55E"))
+                        setStroke(3, Color.WHITE)
+                    }
+                    layoutParams =
+                        android.widget.FrameLayout.LayoutParams(52, 52)
+                            .apply {
+                                gravity = Gravity.TOP or Gravity.END
+                            }
+                })
+            }
+            cell.addView(iconWrap)
+            cell.addView(TextView(this).apply {
+                text = app.label
+                gravity = Gravity.CENTER
+                textSize = 11f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextColor(Color.parseColor("#E7ECFF"))
+                setPadding(2, 12, 2, 0)
+            })
+            row?.addView(cell)
+        }
+        // Fill last row so cells keep equal width.
+        val rem = shown.size % 4
+        if (rem != 0 && row != null) {
+            repeat(4 - rem) {
+                row?.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                        .apply { setMargins(7, 7, 7, 7) }
+                })
+            }
+        }
+        if (animateFrom != 0) {
+            gridBox.translationX = animateFrom * 90f
+            gridBox.alpha = 0.35f
+            gridBox.animate().translationX(0f).alpha(1f)
+                .setDuration(220L).start()
         }
     }
 }
