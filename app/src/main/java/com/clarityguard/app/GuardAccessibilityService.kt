@@ -169,7 +169,10 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private fun isOurSettingsPage(event: AccessibilityEvent, pkg: String, className: String): Boolean {
-        if (!pkg.contains("settings") && pkg != "com.miui.securitycenter") return false
+        val settingsLike = pkg.contains("settings") || pkg.contains("coloros") ||
+            pkg.contains("oplus") || pkg == "com.miui.securitycenter" ||
+            pkg.contains("securitycenter") || pkg.contains("safecenter")
+        if (!settingsLike) return false
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         ) return false
@@ -216,12 +219,14 @@ class GuardAccessibilityService : AccessibilityService() {
 
     private fun isPowerMenu(event: AccessibilityEvent, pkg: String, className: String): Boolean {
         val systemUi = pkg == "com.android.systemui" || pkg == "android" ||
-            pkg.endsWith(".systemui") || pkg.contains("globalactions")
+            pkg.endsWith(".systemui") || pkg.contains("globalactions") ||
+            pkg.contains("coloros") || pkg.contains("oplus")
         if (!systemUi) return false
         val cls = className.lowercase()
         val classMarkers = listOf(
             "globalactions", "powermenu", "powerdialog", "poweroff",
-            "shutdowndialog", "restartdialog", "poweroptions", "shutdown"
+            "shutdowndialog", "restartdialog", "poweroptions", "shutdown",
+            "colorospower", "opluspower", "powermenuactivity"
         )
         if (classMarkers.any { cls.contains(it) }) return true
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return false

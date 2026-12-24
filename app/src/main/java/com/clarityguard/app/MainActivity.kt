@@ -622,9 +622,20 @@ class MainActivity : AppCompatActivity() {
             appendLine("Service শেষ দেখেছে: " + if (lastEvent.isEmpty()) "কিছু না" else lastEvent)
             appendLine("শেষ ব্লক: " + if (lastBlock.isEmpty()) "এখনো হয়নি" else lastBlock)
             if (lastError.isNotEmpty()) appendLine("শেষ error: $lastError")
+            appendLine(
+                "Oppo/ColorOS সেটআপ: Settings > App management > Clarity Guard > " +
+                    "Battery usage > Allow background running চালু করো; " +
+                    "Autostart management-এ Clarity Guard ON করো; " +
+                    "Recent apps-এ Clarity Guard-এ padlock (lock) দিয়ে রাখো।"
+            )
+            appendLine(
+                "Accessibility: Settings > Additional settings > Accessibility > " +
+                    "Installed services > Clarity Guard Protection ON " +
+                    "(না পেলে Settings-এ 'Accessibility' search করো)।"
+            )
             if (!accOn) {
                 appendLine(
-                    "Accessibility চালু করতে না পারলে: Settings > Apps > " +
+                    "Accessibility চালু করতে না পারলে: Settings > App management > " +
                         "Clarity Guard > উপরের ⋮ > Allow restricted settings, " +
                         "তারপর Accessibility থেকে চালু করো।"
                 )
