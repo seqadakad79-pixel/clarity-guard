@@ -834,7 +834,7 @@ object Prefs {
         } catch (ignored: Exception) {}
     }
     fun blockAttemptsText(ctx: Context): String =
-        prefs(ctx).getString("diag_block_attempts", "") ?: 
+        prefs(ctx).getString("diag_block_attempts", "") ?: ""
     fun panelGraceActive(ctx: Context): Boolean =
         System.currentTimeMillis() < prefs(ctx).getLong("panel_grace_until", 0L)
 
