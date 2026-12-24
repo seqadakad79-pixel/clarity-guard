@@ -15,7 +15,6 @@ import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
@@ -42,6 +41,14 @@ class MainActivity : Activity() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(44, 36, 44, 44)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#EAF1FF"),
+                    Color.parseColor("#F4F6FB"),
+                    Color.parseColor("#F1EAFE")
+                )
+            )
         }
         setContentView(ScrollView(this).apply { addView(root) })
         build()
@@ -136,12 +143,15 @@ class MainActivity : Activity() {
         ).apply { setMargins(0, 14, 0, 14) }
     }
 
+    // Smart pill button (v2.4): no stock Android button anywhere.
     private fun button(s: String, primary: Boolean = false,
-                       action: () -> Unit): Button =
-        Button(this).apply {
+                       action: () -> Unit): View =
+        TextView(this).apply {
             text = s
-            isAllCaps = false
+            gravity = Gravity.CENTER
             textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            isClickable = true
             setTextColor(if (primary) Color.WHITE
                          else Color.parseColor("#0B5ED7"))
             background = if (primary) GradientDrawable(
@@ -156,8 +166,20 @@ class MainActivity : Activity() {
                 setColor(Color.parseColor("#E8F0FE"))
             }
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 130
+                LinearLayout.LayoutParams.MATCH_PARENT, 132
             ).apply { setMargins(0, 10, 0, 10) }
+            setOnTouchListener { v, e ->
+                when (e.action) {
+                    android.view.MotionEvent.ACTION_DOWN ->
+                        v.animate().scaleX(0.97f).scaleY(0.97f)
+                            .setDuration(90L).start()
+                    android.view.MotionEvent.ACTION_UP,
+                    android.view.MotionEvent.ACTION_CANCEL ->
+                        v.animate().scaleX(1f).scaleY(1f)
+                            .setDuration(140L).start()
+                }
+                false
+            }
             setOnClickListener { action() }
         }
 
@@ -282,22 +304,29 @@ class MainActivity : Activity() {
         for ((text, mins) in listOf(
             "1m" to 1L, "30m" to 30L, "1h" to 60L, "24h" to 1440L
         )) {
-            presets.addView(Button(this).apply {
+            presets.addView(TextView(this).apply {
                 this.text = text
-                isAllCaps = false
-                layoutParams = LinearLayout.LayoutParams(0, 120, 1f)
+                gravity = Gravity.CENTER
+                textSize = 15f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(0, 118, 1f)
                     .apply { setMargins(6, 6, 6, 6) }
                 setOnClickListener {
                     durationMinutes = mins
                     build()
                 }
-                background = GradientDrawable().apply {
+                background = if (durationMinutes == mins)
+                    GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(
+                            Color.parseColor("#2563EB"),
+                            Color.parseColor("#7C3AED")
+                        )
+                    ).apply { cornerRadius = 36f }
+                else GradientDrawable().apply {
                     cornerRadius = 36f
-                    setColor(
-                        if (durationMinutes == mins)
-                            Color.parseColor("#0B5ED7")
-                        else Color.parseColor("#E8F0FE")
-                    )
+                    setColor(Color.parseColor("#E8F0FE"))
                 }
                 setTextColor(
                     if (durationMinutes == mins) Color.WHITE
@@ -310,6 +339,12 @@ class MainActivity : Activity() {
             hint = "Or type minutes - max 1440 (24 hours)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(durationMinutes.toString())
+            setPadding(40, 34, 40, 34)
+            background = GradientDrawable().apply {
+                cornerRadius = 36f
+                setColor(Color.parseColor("#F2F5FC"))
+                setStroke(2, Color.parseColor("#D9E4F5"))
+            }
         }
         danger.addView(etMinutes)
         danger.addView(switchRow(
@@ -601,9 +636,23 @@ class PickerActivity : Activity() {
             )
             addView(listBox)
         })
-        root.addView(Button(this).apply {
+        root.addView(TextView(this).apply {
             text = "Done"
-            isAllCaps = false
+            gravity = Gravity.CENTER
+            textSize = 16f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            isClickable = true
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.parseColor("#2563EB"),
+                    Color.parseColor("#7C3AED")
+                )
+            ).apply { cornerRadius = 40f }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 132
+            ).apply { setMargins(0, 16, 0, 8) }
             setOnClickListener { finish() }
         })
         setContentView(root)
@@ -750,7 +799,14 @@ class WarningActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#1A0505"))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#2A060B"),
+                    Color.parseColor("#12040A"),
+                    Color.BLACK
+                )
+            )
             setPadding(56, 56, 56, 56)
         }
         fun t(s: String, size: Float, bold: Boolean = false,
@@ -779,15 +835,20 @@ class WarningActivity : Activity() {
                 durationLine, 16f,
             color = Color.parseColor("#E8E8EA")
         ))
-        root.addView(Button(this).apply {
+        root.addView(TextView(this).apply {
             text = "Cancel"
-            isAllCaps = false
-            textSize = 18f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            isClickable = true
+            textSize = 17f
             setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                cornerRadius = 44f
-                setColor(Color.parseColor("#FF453A"))
-            }
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.parseColor("#FF453A"),
+                    Color.parseColor("#FF7A59")
+                )
+            ).apply { cornerRadius = 44f }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 150
             ).apply { setMargins(0, 36, 0, 0) }

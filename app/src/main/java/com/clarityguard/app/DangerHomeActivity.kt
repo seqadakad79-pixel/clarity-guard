@@ -341,11 +341,30 @@ class DangerHomeActivity : Activity() {
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(10, 16, 10, 16)
+                setPadding(10, 20, 10, 20)
                 isClickable = true
+                background = android.graphics.drawable
+                    .GradientDrawable().apply {
+                        cornerRadius = 44f
+                        setColor(Color.parseColor("#14FFFFFF"))
+                        setStroke(2, Color.parseColor("#26FFFFFF"))
+                    }
+                setOnTouchListener { v, e ->
+                    when (e.action) {
+                        MotionEvent.ACTION_DOWN ->
+                            v.animate().scaleX(0.94f).scaleY(0.94f)
+                                .setDuration(90L).start()
+                        MotionEvent.ACTION_UP,
+                        MotionEvent.ACTION_CANCEL ->
+                            v.animate().scaleX(1f).scaleY(1f)
+                                .setDuration(150L).start()
+                    }
+                    false
+                }
                 setOnClickListener { launchApp(pkg, label) }
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
+                    setMargins(8, 8, 8, 8)
                     columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
             }
