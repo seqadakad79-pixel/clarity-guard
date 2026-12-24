@@ -233,6 +233,16 @@ class MainActivity : AppCompatActivity() {
             openAccessibilitySettings()
         }
         findViewById<Button>(R.id.btnTestBlock).setOnClickListener { openTestBlock() }
+        findViewById<Button>(R.id.btnTestLock).setOnClickListener {
+            if (!accessibilityOn()) {
+                toast("Accessibility is OFF. Turn it on first, then Test Lock.")
+                openAccessibilitySettings()
+            } else {
+                Prefs.startTestLock(this)
+                toast("Test Lock armed for 60 seconds. Now open any app - it should be blocked.")
+                refresh()
+            }
+        }
         findViewById<Button>(R.id.btnReport).setOnClickListener { refresh() }
         findViewById<Button>(R.id.btnOpenScreenTime).setOnClickListener {
             startActivity(Intent(this, ScreenTimeActivity::class.java))
@@ -1470,6 +1480,31 @@ class MainActivity : AppCompatActivity() {
         // Diagnostics summary (Home).
         val lastBlock = Prefs.lastBlockText(this)
         findViewById<TextView>(R.id.tvDiagnosticsSummary).text = buildString {
+            val hbAgeSec = (System.currentTimeMillis() - Prefs.heartbeatAt(this@MainActivity)) / 1000
+            val evAgeSec = (System.currentTimeMillis() - Prefs.lastEventAt(this@MainActivity)) / 1000
+            val serviceAlive = Prefs.heartbeatAt(this@MainActivity) > 0 && hbAgeSec < 120
+            appendLine(
+                when {
+                    !accOn -> "Protection is NOT ACTIVE: Accessibility is OFF. Tap the red banner to fix."
+                    !protection -> "Protection is NOT ACTIVE: Protection switch is OFF."
+                    !serviceAlive -> "Protection is NOT ACTIVE: Accessibility is on but the service is not responding (ColorOS may have killed it). Turn Accessibility off and on again, allow background running + Autostart."
+                    blocked.isEmpty() && !Prefs.dangerLockActive(this@MainActivity) ->
+                        "Protection service is ACTIVE, but no apps are in App Block. Add apps or use Test Lock."
+                    else -> "Protection is ACTIVE on this device."
+                }
+            )
+            appendLine("Accessibility: " + if (accOn) "ON" else "OFF")
+            appendLine("Service heartbeat: " + ageText(Prefs.heartbeatAt(this@MainActivity)))
+            appendLine(
+                "Last app seen by service: " +
+                    (Prefs.lastEventPkg(this@MainActivity).ifEmpty { "none yet" }) +
+                    if (Prefs.lastEventAt(this@MainActivity) > 0) " (" + evAgeSec + "s ago)" else ""
+            )
+            appendLine("Blocked apps: " + blocked.size + " | Schedule apps: " + Prefs.schedulePackages(this@MainActivity).size)
+            val testResult = Prefs.testLockResult(this@MainActivity)
+            if (testResult.isNotEmpty()) appendLine("Test Lock: " + testResult)
+            val attempt = Prefs.lastBlockAttempt(this@MainActivity)
+            if (attempt.isNotEmpty()) appendLine("Last block attempt: " + attempt)
             appendLine("Protection service last active: " + ageText(Prefs.heartbeatAt(this@MainActivity)))
             appendLine("Blocking now: " + Prefs.blockingReason(this@MainActivity))
             appendLine(dangerDiagnosticsText())

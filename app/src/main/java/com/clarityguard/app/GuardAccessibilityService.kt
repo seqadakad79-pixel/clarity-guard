@@ -174,7 +174,7 @@ class GuardAccessibilityService : AccessibilityService() {
         // HOME actions or component toggles (v1.3 kick-out regression).
         if (pkg == packageName) return
         val nowMs = System.currentTimeMillis()
-        if (nowMs - lastHeartbeatAt > 20_000L) {
+        if (nowMs - lastHeartbeatAt > 5_000L) {
             lastHeartbeatAt = nowMs
             Prefs.recordHeartbeat(this)
         }
@@ -186,7 +186,7 @@ class GuardAccessibilityService : AccessibilityService() {
             event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         val isContentChange =
             event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-        if (isWindowState && nowMs - lastEventRecordAt > 2_000L) {
+        if (isWindowState && nowMs - lastEventRecordAt > 1_000L) {
             lastEventRecordAt = nowMs
             Prefs.recordLastEvent(this, pkg)
         }
@@ -258,6 +258,22 @@ class GuardAccessibilityService : AccessibilityService() {
                 )
                 return
             }
+        }
+
+        // 2c) Test Lock self-test: block the next real app opened so the
+        // user can prove enforcement works on the device.
+        if (Prefs.testLockActive(this) && (isWindowState || force) &&
+            pkg != "com.android.systemui" && !isLauncher(pkg) &&
+            !isSettingsLike(pkg)
+        ) {
+            Prefs.finishTestLock(
+                this,
+                "PASSED: " + pkg + " was blocked by Test Lock at " +
+                    java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                        .format(java.util.Date())
+            )
+            block("test-lock", pkg, "Test Lock works. This app was blocked.")
+            return
         }
 
         if (!protection && !focus) return
@@ -1113,7 +1129,9 @@ class GuardAccessibilityService : AccessibilityService() {
         // Never kick while our own main UI is in the foreground, and never
         // HOME-kick Settings/launcher/SystemUI except for the explicit
         // app-protection / guest / power screens (v1.3.2 exit fix).
-        if (Prefs.mainForeground) return
+        // NOTE v1.3.3: no mainForeground guard here. Own package is
+        // already excluded above; a stuck foreground flag silently
+        // disabled ALL blocking ("lock shows in app, no device effect").
         if (reason != "poweroff" && reason != "guest-mode" &&
             reason != "app-protection" &&
             (pkg == "com.android.systemui" || isLauncher(pkg) ||
@@ -1125,8 +1143,13 @@ class GuardAccessibilityService : AccessibilityService() {
         lastBlockedKey = key
         lastBlockAt = now
         Prefs.recordBlock(this, reason, pkg)
-        performGlobalAction(GLOBAL_ACTION_HOME)
-        if (!showOverlay(message)) {
+        val homeOk = performGlobalAction(GLOBAL_ACTION_HOME)
+        val overlayOk = showOverlay(message)
+        Prefs.recordBlockAttempt(
+            this,
+            reason + " " + pkg + " home=" + homeOk + " overlay=" + overlayOk
+        )
+        if (!overlayOk || !homeOk) {
             try {
                 val intent = Intent(this, BlockActivity::class.java)
                 intent.addFlags(

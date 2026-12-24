@@ -59,7 +59,12 @@ object Prefs {
                 }
                 dp
             } catch (e: Exception) {
-                ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+                // Do NOT cache a credential-protected fallback: if the
+                // service starts before first unlock (Direct Boot) and we
+                // cached the fallback, UI and service could read different
+                // stores for the whole process life (empty blocklist =
+                // "lock shows in app, no effect on device").
+                return ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
             }
             cachedPrefs = created
             return created
@@ -70,7 +75,7 @@ object Prefs {
         prefs(ctx).getBoolean("protection", true)
 
     fun setProtectionEnabled(ctx: Context, v: Boolean) {
-        prefs(ctx).edit().putBoolean("protection", v).apply()
+        prefs(ctx).edit().putBoolean("protection", v).commit()
         applyDeviceOwnerState(ctx)
     }
 
@@ -78,7 +83,7 @@ object Prefs {
         HashSet(prefs(ctx).getStringSet("blocked_packages", emptySet()) ?: emptySet())
 
     fun setBlockedPackages(ctx: Context, set: Set<String>) =
-        prefs(ctx).edit().putStringSet("blocked_packages", HashSet(set)).apply()
+        prefs(ctx).edit().putStringSet("blocked_packages", HashSet(set)).commit()
 
     // Schedule Block has its OWN app list: App Block apps are blocked all
     // the time, schedule apps only inside the window (or Block Now / Focus).
@@ -88,7 +93,7 @@ object Prefs {
         HashSet(prefs(ctx).getStringSet("schedule_packages", emptySet()) ?: emptySet())
 
     fun setSchedulePackages(ctx: Context, set: Set<String>) =
-        prefs(ctx).edit().putStringSet("schedule_packages", HashSet(set)).apply()
+        prefs(ctx).edit().putStringSet("schedule_packages", HashSet(set)).commit()
 
     fun manualBlockUntil(ctx: Context): Long =
         prefs(ctx).getLong("manual_block_until", 0L)
@@ -116,7 +121,7 @@ object Prefs {
     // ---- Diagnostics (written by the accessibility service) ----
     fun recordHeartbeat(ctx: Context) {
         val now = System.currentTimeMillis()
-        if (now - heartbeatAt(ctx) < 20_000L) return
+        if (now - heartbeatAt(ctx) < 5_000L) return
         prefs(ctx).edit().putLong("diag_heartbeat", now).apply()
     }
 
@@ -722,7 +727,31 @@ object Prefs {
     fun dangerWhitelist(ctx: Context): MutableSet<String> =
         HashSet(prefs(ctx).getStringSet("danger_whitelist", emptySet()) ?: emptySet())
     fun setDangerWhitelist(ctx: Context, set: Set<String>) =
-        prefs(ctx).edit().putStringSet("danger_whitelist", HashSet(set)).apply()
+        prefs(ctx).edit().putStringSet("danger_whitelist", HashSet(set)).commit()
+    // ---- Test Lock self-test (v1.3.3): blocks the NEXT app opened ----
+    fun startTestLock(ctx: Context) {
+        prefs(ctx).edit()
+            .putLong("test_lock_until", System.currentTimeMillis() + 60_000L)
+            .putString("diag_test_lock_result", "Waiting: open any app now")
+            .commit()
+    }
+    fun testLockActive(ctx: Context): Boolean =
+        System.currentTimeMillis() < prefs(ctx).getLong("test_lock_until", 0L)
+    fun finishTestLock(ctx: Context, result: String) {
+        prefs(ctx).edit().putLong("test_lock_until", 0L)
+            .putString("diag_test_lock_result", result).commit()
+    }
+    fun testLockResult(ctx: Context): String =
+        prefs(ctx).getString("diag_test_lock_result", "") ?: ""
+    fun recordBlockAttempt(ctx: Context, text: String) {
+        try {
+            prefs(ctx).edit().putString("diag_block_attempt", text.take(200))
+                .putLong("diag_block_attempt_at", System.currentTimeMillis()).apply()
+        } catch (ignored: Exception) {}
+    }
+    fun lastBlockAttempt(ctx: Context): String =
+        prefs(ctx).getString("diag_block_attempt", "") ?: ""
+
     fun dangerAllowSms(ctx: Context): Boolean =
         prefs(ctx).getBoolean("danger_allow_sms", true)
     fun setDangerAllowSms(ctx: Context, v: Boolean) =

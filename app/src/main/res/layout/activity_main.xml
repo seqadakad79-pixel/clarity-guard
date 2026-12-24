@@ -438,6 +438,9 @@
                     <Button android:id="@+id/btnTestBlock" android:tag="soft" style="@style/GuardSoftButton"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="12dp" android:text="Preview block screen" />
+                    <Button android:id="@+id/btnTestLock" android:tag="primary" style="@style/GuardPrimaryButton"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:text="Test Lock: block next app I open" />
                 </LinearLayout>
                 <TextView android:tag="section" style="@style/GuardSectionTitle"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
