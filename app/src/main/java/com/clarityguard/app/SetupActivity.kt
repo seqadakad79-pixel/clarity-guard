@@ -454,7 +454,7 @@ class MainActivity : Activity() {
         banner.addView(left)
         banner.addView(ImageView(this).apply {
             setImageResource(g.icon)
-            layoutParams = LinearLayout.LayoutParams(dp(122), dp(122))
+            layoutParams = LinearLayout.LayoutParams(dp(134), dp(134))
         })
         // Swipe left/right to change guide card.
         val detector = GestureDetector(this,
@@ -547,12 +547,12 @@ class MainActivity : Activity() {
         }
         top.addView(ImageView(this).apply {
             setImageResource(icon)
-            setPadding(dp(7), dp(7), dp(7), dp(7))
+            setPadding(dp(3), dp(3), dp(3), dp(3))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.parseColor(pastel))
             }
-            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+            layoutParams = LinearLayout.LayoutParams(dp(68), dp(68))
         })
         top.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
@@ -948,7 +948,7 @@ class MainActivity : Activity() {
             item.addView(ImageView(this).apply {
                 setImageResource(icon)
                 alpha = if (selected) 1f else 0.72f
-                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
             })
             item.addView(label(text, 11f, bold = selected,
                 color = if (selected)

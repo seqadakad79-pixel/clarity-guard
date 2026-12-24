@@ -1,17 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Glossy digital icon (v3.0): gradient + highlight + shadow, vector only. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="120" android:viewportHeight="120">
-
-    <path android:fillColor="#1D4ED8" android:fillAlpha="0.15" android:pathData="M28,104 a32,7 0 1,0 64,0 a32,7 0 1,0 -64,0"/>
-    <path android:fillColor="#00000000" android:strokeColor="#38BDF8" android:strokeAlpha="0.75" android:strokeWidth="3.5" android:pathData="M14,74 C34,92 86,92 106,62 C92,82 34,88 14,74 Z"/>
-    <path android:pathData="M60,10 L94,23 L94,54 C94,80 79,96 60,104 C41,96 26,80 26,54 L26,23 Z"><aapt:attr name="android:fillColor"><gradient android:startX="26" android:startY="10" android:endX="94" android:endY="104" android:type="linear"><item android:offset="0" android:color="#60A5FA"/><item android:offset="1" android:color="#1D4ED8"/></gradient></aapt:attr></path>
-    <path android:fillColor="#FFFFFF" android:fillAlpha="0.20" android:pathData="M60,18 L86,28 L86,54 C86,74 74,88 60,95 C46,88 34,74 34,54 L34,28 Z"/>
-    <path android:fillColor="#FFFFFF" android:fillAlpha="0.34" android:pathData="M34,27 C44,20 62,17 78,22 C62,26 46,32 36,42 C33,36 33,31 34,27 Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M54,74 L38,58 L45,51 L54,60 L78,36 L85,43 Z"/>
-    <path android:fillColor="#7DF9C8" android:pathData="M96,12 L98.5,19.5 L106,22 L98.5,24.5 L96,32 L93.5,24.5 L86,22 L93.5,19.5 Z"/>
-    <path android:fillColor="#FDE68A" android:pathData="M20,34 L21.8,39.2 L27,41 L21.8,42.8 L20,48 L18.2,42.8 L13,41 L18.2,39.2 Z"/>
-
+<!-- Original Flaticon-style colorful sticker icon (v3.1), drawn in-house, no copied assets. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+<path android:fillColor="#1E3A8A" android:fillAlpha="0.15" android:pathData="M14,58 a18,3.4 0 1,0 36,0 a18,3.4 0 1,0 -36,0"/>
+<path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M32,5 L50,11 V28 C50,42 42,52 32,58 C22,52 14,42 14,28 V11 Z"/><path android:pathData="M32,5 L50,11 V28 C50,42 42,52 32,58 C22,52 14,42 14,28 V11 Z"><aapt:attr name="android:fillColor"><gradient android:startX="8" android:startY="6" android:endX="56" android:endY="58" android:type="linear"><item android:offset="0" android:color="#60A5FA"/><item android:offset="1" android:color="#1D4ED8"/></gradient></aapt:attr></path><path android:pathData="M32,10 L45,14.5 V28 C45,38.5 39.5,46.5 32,51 C24.5,46.5 19,38.5 19,28 V14.5 Z"><aapt:attr name="android:fillColor"><gradient android:startX="8" android:startY="6" android:endX="56" android:endY="58" android:type="linear"><item android:offset="0" android:color="#38BDF8"/><item android:offset="1" android:color="#2563EB"/></gradient></aapt:attr></path><path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M23,31 l6,6 l12,-14"/><path android:fillColor="#FFFFFF" android:fillAlpha="0.35" android:pathData="M18,15 C24,11 36,10 45,14 C37,16 26,19 20,23 C18,20 17.5,17 18,15 Z"/><path android:fillColor="#00000000" android:strokeColor="#22D3EE" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M10,42 C22,50 44,50 55,40"/><path android:fillColor="#FACC15" android:pathData="M54,7 L55.6,10.4 L59,12 L55.6,13.6 L54,17 L52.4,13.6 L49,12 L52.4,10.4 Z"/><path android:fillColor="#F472B6" android:pathData="M10,20.0 L11.280000000000001,22.72 L14.0,24 L11.280000000000001,25.28 L10,28.0 L8.719999999999999,25.28 L6.0,24 L8.719999999999999,22.72 Z"/><path android:fillColor="#FACC15" android:pathData="M49.6,34 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0"/>
 </vector>

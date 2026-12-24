@@ -1,15 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Glossy digital icon (v3.0): gradient + highlight + shadow, vector only. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="48" android:viewportHeight="48">
-
-    <path android:fillColor="#1E3A8A" android:fillAlpha="0.16" android:pathData="M11,43 a13,3.2 0 1,0 26,0 a13,3.2 0 1,0 -26,0"/>
-    <path android:pathData="M18,6 m-12,0 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0"><aapt:attr name="android:fillColor"><gradient android:startX="6" android:startY="6" android:endX="30" android:endY="31" android:type="linear"><item android:offset="0" android:color="#FDE68A"/><item android:offset="1" android:color="#D97706"/></gradient></aapt:attr></path>
-    <path android:fillColor="#FFFBEB" android:pathData="M18,13 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
-    <path android:pathData="M25,25 L42,42 l-5,5 L20,30 Z"><aapt:attr name="android:fillColor"><gradient android:startX="20" android:startY="25" android:endX="47" android:endY="47" android:type="linear"><item android:offset="0" android:color="#FCD34D"/><item android:offset="1" android:color="#B45309"/></gradient></aapt:attr></path>
-    <path android:fillColor="#B45309" android:pathData="M34,34 l6,-2 -2,6 Z M39,39 l6,-2 -2,6 Z"/>
-    <path android:fillColor="#FFFFFF" android:fillAlpha="0.34" android:pathData="M10,11 C14,7 21,6 27,9 C20,10 14,13 11,17 Z"/>
-
+<!-- Original Flaticon-style colorful sticker icon (v3.1), drawn in-house, no copied assets. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+<path android:fillColor="#1E3A8A" android:fillAlpha="0.15" android:pathData="M14,58 a18,3.4 0 1,0 36,0 a18,3.4 0 1,0 -36,0"/>
+<path android:fillColor="#FFFFFF" android:pathData="M9,24 a15,15 0 1,0 30,0 a15,15 0 1,0 -30,0"/><path android:pathData="M11,24 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0"><aapt:attr name="android:fillColor"><gradient android:startX="8" android:startY="6" android:endX="56" android:endY="58" android:type="linear"><item android:offset="0" android:color="#FDE68A"/><item android:offset="1" android:color="#F59E0B"/></gradient></aapt:attr></path><path android:fillColor="#FFFBEB" android:pathData="M17.5,24 a6.5,6.5 0 1,0 13.0,0 a6.5,6.5 0 1,0 -13.0,0"/><path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="13" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M34,34 L54,54"/><path android:fillColor="#00000000" android:strokeColor="#0D9488" android:strokeWidth="8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M34,34 L54,54"/><path android:fillColor="#00000000" android:strokeColor="#0D9488" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M46,46 l7,-2 M51,51 l6,-1"/><path android:fillColor="#FACC15" android:pathData="M54,9 L55.6,12.4 L59,14 L55.6,15.6 L54,19 L52.4,15.6 L49,14 L52.4,12.4 Z"/><path android:fillColor="#F472B6" android:pathData="M10,46.0 L11.280000000000001,48.72 L14.0,50 L11.280000000000001,51.28 L10,54.0 L8.719999999999999,51.28 L6.0,50 L8.719999999999999,48.72 Z"/>
 </vector>
