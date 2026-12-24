@@ -79,6 +79,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Danger Lock total lockdown: no menu/tabs at all while active.
+        if (DangerRedirect.redirectIfDanger(this)) return
         setContentView(R.layout.activity_main)
         currentTab = savedInstanceState?.getInt("tab", 0) ?: 0
 
@@ -101,14 +103,23 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Prefs.recordError(this, "themeAccent", e)
         }
-        findViewById<ProgressBar>(R.id.progressSetup).progressTintList =
-            ColorStateList.valueOf(ThemeColors.palette(this).primary)
-        applyThemeSwatches()
-        selectTab(currentTab, animate = false)
-
-        Prefs.scheduleWatchdog(this)
-        Prefs.rearmFocusAlarm(this)
-        refresh()
+        for (step in listOf<() -> Unit>(
+            {
+                findViewById<ProgressBar>(R.id.progressSetup).progressTintList =
+                    ColorStateList.valueOf(ThemeColors.palette(this).primary)
+            },
+            { applyThemeSwatches() },
+            { selectTab(currentTab, animate = false) },
+            { Prefs.scheduleWatchdog(this) },
+            { Prefs.rearmFocusAlarm(this) },
+            { refresh() }
+        )) {
+            try {
+                step()
+            } catch (e: Exception) {
+                Prefs.recordError(this, "mainCreateTail", e)
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -116,11 +127,19 @@ class MainActivity : AppCompatActivity() {
         outState.putInt("tab", currentTab)
     }
 
+    private var popularBuilt = false
+
     override fun onResume() {
         super.onResume()
+        Prefs.mainForeground = true
+        if (DangerRedirect.redirectIfDanger(this)) return
         try {
-            Prefs.applyLauncherVisibility(this)
-            buildPopularApps()
+            // Popular-apps rows are built once; rebuilding (package/icon
+            // queries) on every resume hammered low-end phones.
+            if (!popularBuilt) {
+                popularBuilt = true
+                buildPopularApps()
+            }
             refresh()
             startHeroPulse()
         } catch (e: Exception) {
@@ -131,6 +150,13 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         heroAnimator?.cancel()
         heroAnimator = null
+        Prefs.mainForeground = false
+        // Deferred launcher-alias change is safe now that we are leaving.
+        try {
+            Prefs.applyLauncherVisibility(this)
+        } catch (e: Exception) {
+            Prefs.recordError(this, "mainPauseVisibility", e)
+        }
         super.onPause()
     }
 
@@ -794,6 +820,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPrivateDnsSettings() {
+        Prefs.grantSetupGrace(this)
         toast("Choose Private DNS, then enter: dns-family.adguard.com")
         if (Build.VERSION.SDK_INT >= 28) {
             try {
@@ -925,6 +952,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnBattery).setOnClickListener { openBatterySettings() }
         findViewById<Button>(R.id.btnUsageAccess).setOnClickListener {
             try {
+                Prefs.grantSetupGrace(this)
                 startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             } catch (e: Exception) {
                 toast("Could not open Usage Access settings.")
@@ -1022,6 +1050,7 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------- settings intents
 
     private fun openAccessibilitySettings() {
+        Prefs.grantSetupGrace(this)
         try {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         } catch (e: Exception) {
@@ -1030,6 +1059,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openOverlaySettings() {
+        Prefs.grantSetupGrace(this)
         try {
             startActivity(
                 Intent(
@@ -1043,6 +1073,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openDeviceAdmin() {
+        Prefs.grantSetupGrace(this)
         try {
             val admin = ComponentName(this, DeviceAdminReceiver::class.java)
             val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
@@ -1058,6 +1089,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openBatterySettings() {
+        Prefs.grantSetupGrace(this)
         try {
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
             intent.data = Uri.parse("package:$packageName")
@@ -1069,6 +1101,7 @@ class MainActivity : AppCompatActivity() {
 
     /** OEM autostart settings, with app-settings fallback. */
     private fun openAutostartSettings() {
+        Prefs.grantSetupGrace(this)
         val candidates = listOf(
             ComponentName(
                 "com.coloros.safecenter",
@@ -1440,6 +1473,10 @@ class MainActivity : AppCompatActivity() {
             appendLine("Protection service last active: " + ageText(Prefs.heartbeatAt(this@MainActivity)))
             appendLine("Blocking now: " + Prefs.blockingReason(this@MainActivity))
             appendLine(dangerDiagnosticsText())
+            val crashHome = Prefs.lastCrashText(this@MainActivity)
+            if (crashHome.isNotEmpty()) {
+                appendLine("Last crash: $crashHome")
+            }
             append("Last block: " + if (lastBlock.isEmpty()) "none yet" else lastBlock)
         }
         findViewById<TextView>(R.id.tvReport).text = Prefs.weeklyReport(this)
@@ -1578,6 +1615,13 @@ class MainActivity : AppCompatActivity() {
                 appendLine(
                     "Last crash: $lastCrash (" +
                         ageText(Prefs.lastCrashAt(this@MainActivity)) + ")"
+                )
+            }
+            val settingsDecision = Prefs.lastSettingsDecision(this@MainActivity)
+            if (settingsDecision.isNotEmpty()) {
+                appendLine(
+                    "Last Settings-page decision: $settingsDecision (" +
+                        ageText(Prefs.lastSettingsDecisionAt(this@MainActivity)) + ")"
                 )
             }
             appendLine("Apps found on this phone: " + Prefs.lastAppCount(this@MainActivity))

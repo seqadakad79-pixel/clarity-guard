@@ -65,6 +65,7 @@ class AppPickerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (DangerRedirect.redirectIfDanger(this)) return
         setContentView(R.layout.activity_app_picker)
         ThemeColors.applyAccent(this)
 

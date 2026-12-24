@@ -144,6 +144,41 @@ object Prefs {
 
     fun lastAppCount(ctx: Context): Int = prefs(ctx).getInt("diag_app_count", 0)
 
+    // ---- Setup grace (v1.3.2) ----
+    // Tapping any setup/permission button grants 3 minutes during which
+    // Settings pages for our app are NEVER blocked, so the user can always
+    // grant Accessibility / overlay / Device Admin / usage / battery.
+    fun grantSetupGrace(ctx: Context) =
+        prefs(ctx).edit().putLong(
+            "setup_grace_until", System.currentTimeMillis() + 3 * 60_000L
+        ).apply()
+
+    fun setupGraceActive(ctx: Context): Boolean =
+        System.currentTimeMillis() < prefs(ctx).getLong("setup_grace_until", 0L)
+
+    fun recordSettingsDecision(ctx: Context, decision: String) {
+        try {
+            prefs(ctx).edit()
+                .putString("diag_settings_decision", decision.take(180))
+                .putLong("diag_settings_decision_at", System.currentTimeMillis())
+                .apply()
+        } catch (ignored: Exception) {
+        }
+    }
+
+    fun lastSettingsDecision(ctx: Context): String =
+        prefs(ctx).getString("diag_settings_decision", "") ?: ""
+
+    fun lastSettingsDecisionAt(ctx: Context): Long =
+        prefs(ctx).getLong("diag_settings_decision_at", 0L)
+
+    // True while MainActivity is in the foreground (same process).
+    // Launcher-alias toggling is deferred until it pauses: toggling the
+    // component under a foreground MainActivity made ColorOS kill and
+    // restart the app ("kicked out again and again").
+    @Volatile
+    var mainForeground: Boolean = false
+
     /**
      * Recovery: clears active Focus / Danger Lock / Block Now / schedule
      * states (lists and toggles are kept) and restores the launcher icon.
@@ -291,6 +326,7 @@ object Prefs {
      */
     fun applyLauncherVisibility(ctx: Context) {
         try {
+            if (mainForeground) return // deferred; MainActivity.onPause retries
             val hide = hideInFocus(ctx) && (focusActive(ctx) || dangerLockActive(ctx))
             val alias = ComponentName(ctx.packageName, ctx.packageName + ".LauncherAlias")
             val desired = if (hide) PackageManager.COMPONENT_ENABLED_STATE_DISABLED

@@ -1,6 +1,8 @@
 package com.clarityguard.app
 
 import android.accessibilityservice.AccessibilityService
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -484,13 +486,19 @@ class GuardAccessibilityService : AccessibilityService() {
         val wt = windowText() ?: return false
         val text = wt.full
 
-        if (appProtection && isSettingsLike(pkg) && isOurSettingsPage(cls, text)) {
-            block(
-                "app-protection", pkg,
-                "Clarity Guard is protected. It cannot be uninstalled, " +
-                    "stopped or have its data cleared while protection is on."
-            )
-            return true
+        if (appProtection && isSettingsLike(pkg)) {
+            val decision = ourSettingsPageDecision(cls, text)
+            if (decision != null) {
+                Prefs.recordSettingsDecision(this, decision)
+                if (decision.startsWith("BLOCK")) {
+                    block(
+                        "app-protection", pkg,
+                        "Clarity Guard is protected. It cannot be uninstalled, " +
+                            "stopped or have its data cleared while protection is on."
+                    )
+                    return true
+                }
+            }
         }
         if (guestBlock && isGuestModePage(pkg, cls, text)) {
             block(
@@ -502,36 +510,102 @@ class GuardAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun isOurSettingsPage(cls: String, text: String): Boolean {
-        // Our identity must be on screen; without it this is just some
-        // other app's settings page and must not be blocked.
+    /**
+     * Decides whether a Settings page about OUR app may be blocked.
+     * Returns a diagnostics string, or null when the page is not about us.
+     *
+     * v1.3.2 rule: permission-GRANT pages must ALWAYS open. Previously the
+     * class markers "deviceadmin"/"accessibilitysettings" and the words
+     * "device admin"/"use clarity guard" matched the grant screens too, so
+     * tapping Display-over-apps or Device Admin in setup kicked the user
+     * straight back and the permissions could never be granted.
+     * Now a page is blocked only for a genuine revoke/destroy action:
+     * uninstall, clear data/storage, force stop, or turning OFF a
+     * permission that is currently granted. If the permission is not yet
+     * granted, its page is never blocked. Setup grace (3 min after tapping
+     * a setup button) blocks nothing at all.
+     */
+    private fun ourSettingsPageDecision(cls: String, text: String): String? {
         if (!text.contains("clarity guard") && !text.contains(packageName)) {
-            return false
+            return null
         }
-        val classMarkers = listOf(
-            "installedappdetails", "appinfo", "uninstall", "deviceadmin",
-            "accessibilitysettings", "accessibilitydetails",
-            "toggleaccessibility", "installedservices", "appstorage",
-            "storageusage", "manageapplications", "appopsdetails"
+        if (Prefs.setupGraceActive(this)) {
+            return "ALLOW setup-grace class=$cls"
+        }
+        // Permission-grant pages: never block.
+        val grantClassMarkers = listOf(
+            "manageoverlay", "overlaypermission", "drawoversettings",
+            "specialappaccess", "appopspermission", "usageaccess",
+            "batteryoptimization", "ignorebattery", "requestignorebattery"
         )
-        if (classMarkers.any { cls.contains(it) }) return true
-        val actionMarkers = listOf(
-            "uninstall", "clear data", "clear storage", "storage & cache",
-            "storage and cache", "force stop", "app info", "device admin",
-            "deactivate", "use clarity guard", "app permissions",
-            // Detection-only Bengali equivalents (Settings may be in Bengali):
-            "আনইনস্টল", "ডেটা সাফ", "ডেটা মুছুন", "স্টোরেজ",
-            "ফোর্স স্টপ", "জোর করে বন্ধ", "ডিভাইস অ্যাডমিন",
-            "অ্যাক্সেসিবিলিটি", "বন্ধ করুন"
+        if (grantClassMarkers.any { cls.contains(it) }) {
+            return "ALLOW grant-page class=$cls"
+        }
+        val grantTextMarkers = listOf(
+            "display over other apps", "draw over other apps",
+            "appear on top", "usage access", "allow background running",
+            "autostart", "private dns"
         )
-        if (actionMarkers.any { text.contains(it) }) return true
-        // Accessibility service list/detail for us: identity + the word
-        // accessibility is enough (turning the service off starts here).
-        if (text.contains("accessibility") &&
-            (cls.contains("accessibility") || text.contains("installed services") ||
-                text.contains("installed apps"))
-        ) return true
-        return false
+        // Destroy actions are blocked even if grant words also appear
+        // (App-info page lists everything); check them first below.
+        val destroyMarkers = listOf(
+            "uninstall", "clear data", "clear storage", "force stop",
+            // Detection-only Bengali equivalents:
+            "আনইনস্টল", "ডেটা সাফ", "ডেটা মুছুন", "ফোর্স স্টপ", "জোর করে বন্ধ"
+        )
+        val destroyClass = cls.contains("uninstall") ||
+            cls.contains("installedappdetails") || cls.contains("appinfo") ||
+            cls.contains("appstorage") || cls.contains("storageusage")
+        if (destroyMarkers.any { text.contains(it) } &&
+            (destroyClass || text.contains("app info") ||
+                text.contains("storage & cache") ||
+                text.contains("storage and cache"))
+        ) {
+            return "BLOCK destroy-action class=$cls"
+        }
+        if (grantTextMarkers.any { text.contains(it) }) {
+            return "ALLOW grant-text class=$cls"
+        }
+        // Device Admin: block only deactivation of an ACTIVE admin.
+        if (cls.contains("deviceadmin") || text.contains("device admin") ||
+            text.contains("ডিভাইস অ্যাডমিন")
+        ) {
+            val adminActive = try {
+                val dpm = getSystemService(DEVICE_POLICY_SERVICE)
+                    as DevicePolicyManager
+                dpm.isAdminActive(
+                    ComponentName(this, DeviceAdminReceiver::class.java)
+                )
+            } catch (e: Exception) {
+                false
+            }
+            val deactivate = text.contains("deactivate") ||
+                text.contains("নিষ্ক্রিয়")
+            return if (adminActive && deactivate) {
+                "BLOCK device-admin-off class=$cls"
+            } else {
+                "ALLOW device-admin-grant active=$adminActive class=$cls"
+            }
+        }
+        // Accessibility: block only turning OFF our running service.
+        // (This code runs inside the service, so if we see the page the
+        // service is on; the grant page reached from setup is covered by
+        // setup grace, and a page offering to turn it ON is allowed.)
+        if (cls.contains("accessibility") || text.contains("accessibility") ||
+            text.contains("অ্যাক্সেসিবিলিটি")
+        ) {
+            val turnOff = text.contains("turn off") ||
+                text.contains("stop clarity guard") ||
+                text.contains("বন্ধ করুন")
+            val turnOn = text.contains("turn on") ||
+                text.contains("use clarity guard")
+            return if (turnOff && !turnOn) {
+                "BLOCK accessibility-off class=$cls"
+            } else {
+                "ALLOW accessibility-page class=$cls"
+            }
+        }
+        return "ALLOW our-page-no-revoke-marker class=$cls"
     }
 
     private fun isGuestModePage(pkg: String, cls: String, text: String): Boolean {
@@ -1036,9 +1110,14 @@ class GuardAccessibilityService : AccessibilityService() {
         // Never block ourselves; never HOME-kick the launcher/SystemUI
         // except for the explicit power/guest/app-protection screens.
         if (pkg == packageName) return
+        // Never kick while our own main UI is in the foreground, and never
+        // HOME-kick Settings/launcher/SystemUI except for the explicit
+        // app-protection / guest / power screens (v1.3.2 exit fix).
+        if (Prefs.mainForeground) return
         if (reason != "poweroff" && reason != "guest-mode" &&
             reason != "app-protection" &&
-            (pkg == "com.android.systemui" || isLauncher(pkg))
+            (pkg == "com.android.systemui" || isLauncher(pkg) ||
+                isSettingsLike(pkg))
         ) return
         val now = System.currentTimeMillis()
         val key = reason + pkg

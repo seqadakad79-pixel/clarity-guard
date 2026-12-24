@@ -48,6 +48,7 @@ class ScreenTimeActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (DangerRedirect.redirectIfDanger(this)) return
         setContentView(R.layout.activity_screen_time)
         ThemeColors.applyAccent(this)
 
@@ -57,6 +58,7 @@ class ScreenTimeActivity : AppCompatActivity() {
         findViewById<ListView>(R.id.listApps).adapter = adapter
 
         findViewById<Button>(R.id.btnGrantUsage).setOnClickListener {
+            Prefs.grantSetupGrace(this)
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         }
 

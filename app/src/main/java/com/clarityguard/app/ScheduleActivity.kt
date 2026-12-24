@@ -29,6 +29,7 @@ class ScheduleActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (DangerRedirect.redirectIfDanger(this)) return
         setContentView(R.layout.activity_schedule)
         ThemeColors.applyAccent(this)
 
