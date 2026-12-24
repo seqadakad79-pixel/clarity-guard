@@ -32,17 +32,66 @@ object Prefs {
 
     // ---- Danger Lock core state ----
     fun dangerEnd(ctx: Context): Long = prefs(ctx).getLong("danger_end", 0L)
+    fun dangerUnlimited(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("danger_unlimited", false)
+    fun dangerStartedAt(ctx: Context): Long =
+        prefs(ctx).getLong("danger_started_at", 0L)
     fun dangerActive(ctx: Context): Boolean =
-        System.currentTimeMillis() < dangerEnd(ctx)
+        dangerUnlimited(ctx) ||
+            System.currentTimeMillis() < dangerEnd(ctx)
     fun dangerTotalMs(ctx: Context): Long =
         prefs(ctx).getLong("danger_total_ms", 0L)
 
     fun startDanger(ctx: Context, minutes: Long) {
-        val total = minutes.coerceIn(1L, 24L * 60L) * 60_000L
+        // No time limit (Sakib): any minutes/hours/days. The bound
+        // below is only an overflow guard (100 years), not a cap.
+        val total = minutes.coerceIn(1L, 52_560_000L) * 60_000L
         prefs(ctx).edit()
+            .putBoolean("danger_unlimited", false)
+            .putLong("danger_started_at", System.currentTimeMillis())
             .putLong("danger_end", System.currentTimeMillis() + total)
             .putLong("danger_total_ms", total)
+            .putLong("warned_end_for", 0L)
             .commit() // commit: service must see it immediately
+    }
+
+    /** Unlimited: no end time. PIN entry is the ONLY exit. */
+    fun startDangerUnlimited(ctx: Context) {
+        prefs(ctx).edit()
+            .putBoolean("danger_unlimited", true)
+            .putLong("danger_started_at", System.currentTimeMillis())
+            .putLong("danger_end", 0L)
+            .putLong("danger_total_ms", 0L)
+            .putInt("pin_fail_count", 0)
+            .putLong("pin_lockout_until", 0L)
+            .commit()
+    }
+
+    fun endDanger(ctx: Context) {
+        prefs(ctx).edit()
+            .putBoolean("danger_unlimited", false)
+            .putLong("danger_end", 0L)
+            .putInt("pin_fail_count", 0)
+            .putLong("pin_lockout_until", 0L)
+            .commit()
+    }
+
+    // PIN exit rate limit: delay grows with each wrong attempt.
+    fun pinLockoutUntil(ctx: Context): Long =
+        prefs(ctx).getLong("pin_lockout_until", 0L)
+    fun recordPinFail(ctx: Context): Long {
+        val p = prefs(ctx)
+        val fails = p.getInt("pin_fail_count", 0) + 1
+        val delaySec = minOf(30L shl minOf(fails - 1, 5), 900L)
+        val until = System.currentTimeMillis() + delaySec * 1000L
+        p.edit().putInt("pin_fail_count", fails)
+            .putLong("pin_lockout_until", until).commit()
+        return delaySec
+    }
+    fun warnedEndFor(ctx: Context): Long =
+        prefs(ctx).getLong("warned_end_for", 0L)
+    fun markWarnedEnd(ctx: Context, end: Long) {
+        prefs(ctx).edit().putLong("warned_end_for", end).commit()
     }
 
     fun whitelist(ctx: Context): Set<String> =

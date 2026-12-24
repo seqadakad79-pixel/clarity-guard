@@ -226,7 +226,8 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
         }
         for ((text, mins) in listOf(
-            "30m" to 30L, "1h" to 60L, "2h" to 120L, "4h" to 240L
+            "30m" to 30L, "1h" to 60L, "1d" to 1440L,
+            "Unlimited" to -1L
         )) {
             presets.addView(Button(this).apply {
                 this.text = text
@@ -253,7 +254,7 @@ class MainActivity : AppCompatActivity() {
         }
         danger.addView(presets)
         val etMinutes = EditText(this).apply {
-            hint = "Or type minutes (max 1440 = 24 hours)"
+            hint = "Or type minutes - no limit (1440 = 1 day, 10080 = 1 week)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(durationMinutes.toString())
         }
@@ -276,9 +277,13 @@ class MainActivity : AppCompatActivity() {
             if (Prefs.hasPin(this)) "Change PIN" else "Set PIN"
         ) { pinDialog(setNew = true) })
         danger.addView(button("Start Danger Lock", primary = true) {
-            val mins = etMinutes.text.toString().toLongOrNull()
-                ?: durationMinutes
-            startFlow(mins.coerceIn(1L, 24L * 60L))
+            if (durationMinutes == -1L) {
+                startFlow(-1L) // Unlimited
+            } else {
+                val mins = etMinutes.text.toString().toLongOrNull()
+                    ?: durationMinutes
+                startFlow(mins.coerceAtLeast(1L))
+            }
         })
         root.addView(danger)
         root.addView(label(
@@ -319,6 +324,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startFlow(minutes: Long) {
+        // Unlimited safety: PIN must exist BEFORE start, because the
+        // PIN is the only exit. No PIN = start is blocked.
+        if (minutes == -1L && !Prefs.hasPin(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("Set a PIN first")
+                .setMessage(
+                    "Unlimited Danger Lock has no timer. Your PIN is " +
+                        "the ONLY exit, so a PIN must be set before " +
+                        "starting."
+                )
+                .setPositiveButton("Set PIN") { _, _ ->
+                    pinDialog(setNew = true)
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
         if (!Util.accessibilityEnabled(this)) {
             toast("Turn on the Accessibility service first.")
             openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
@@ -338,11 +360,22 @@ class MainActivity : AppCompatActivity() {
         val builder = AlertDialog.Builder(this)
             .setTitle("Start Danger Lock?")
             .setMessage(
-                "Danger Lock will run for $minutes minute(s). Only " +
-                    Prefs.whitelist(this).size + " selected app(s) " +
-                    "plus Phone, emergency and keyboard will work.\n\n" +
-                    "There is NO exit until the timer ends." +
-                    batteryWarn + strongWarn
+                (if (minutes == -1L) {
+                    "Danger Lock will run UNLIMITED - no timer. Only " +
+                        Prefs.whitelist(this).size + " selected app(s) " +
+                        "plus Phone, emergency and keyboard will work.\n\n" +
+                        "Your PIN is the ONLY exit. If you forget the " +
+                        "PIN you will be stuck until factory reset or " +
+                        "safe mode. Write it down somewhere safe."
+                } else {
+                    "Danger Lock will run for $minutes minute(s), " +
+                        "ending " + Util.endsAtFull(
+                            System.currentTimeMillis() + minutes * 60_000L
+                        ) + ". Only " + Prefs.whitelist(this).size +
+                        " selected app(s) plus Phone, emergency and " +
+                        "keyboard will work.\n\n" +
+                        "There is NO exit until the timer ends."
+                }) + batteryWarn + strongWarn
             )
             .setPositiveButton("Start Danger Lock") { _, _ ->
                 if (Prefs.hasPin(this)) {
@@ -360,9 +393,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun doStart(minutes: Long) {
-        Prefs.startDanger(this, minutes)
-        toast("Danger Lock started: $minutes minute(s)")
-        startActivity(Intent(this, DangerHomeActivity::class.java))
+        // Warning countdown first; lock engages only after 10s.
+        startActivity(
+            Intent(this, WarningActivity::class.java)
+                .putExtra("minutes", minutes)
+        )
         finish()
     }
 
@@ -618,4 +653,118 @@ class HomeActivity : Activity() {
         )
         finish()
     }
+}
+
+/**
+ * Pre-lock warning (Sakib: "warning before locking"): full-screen
+ * 10-second countdown after Start is confirmed. Cancel stops it;
+ * vibration at 3-2-1; Danger engages only when countdown ends.
+ */
+class WarningActivity : AppCompatActivity() {
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var secondsLeft = 10
+    private var minutes = 60L
+    private lateinit var tvCount: TextView
+    private var cancelled = false
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (cancelled) return
+            if (secondsLeft <= 3 && secondsLeft >= 1) {
+                Util.vibrate(this@WarningActivity, 250L)
+            }
+            if (secondsLeft <= 0) {
+                engage()
+                return
+            }
+            tvCount.text = secondsLeft.toString()
+            secondsLeft--
+            handler.postDelayed(this, 1_000L)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        minutes = intent.getLongExtra("minutes", 60L)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#1A0505"))
+            setPadding(56, 56, 56, 56)
+        }
+        fun t(s: String, size: Float, bold: Boolean = false,
+              color: Int = Color.WHITE) = TextView(this).apply {
+            text = s; textSize = size; setTextColor(color)
+            gravity = Gravity.CENTER
+            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, 10, 0, 10)
+        }
+        root.addView(t("WARNING", 20f, bold = true,
+            color = Color.parseColor("#FF453A")))
+        root.addView(t("Danger Lock starts in", 22f, bold = true))
+        tvCount = t("10", 96f, bold = true).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        root.addView(tvCount)
+        val allowed = Prefs.whitelist(this).size
+        val durationLine = if (minutes == -1L) {
+            "Duration: UNLIMITED\nExit: PIN only. Forget the PIN = " +
+                "stuck until factory reset or safe mode."
+        } else {
+            "Duration: $minutes minute(s)\nEnds: " +
+                Util.endsAtFull(
+                    System.currentTimeMillis() + 10_000L +
+                        minutes * 60_000L
+                ) + "\nNo exit until the timer ends."
+        }
+        root.addView(t(
+            "Allowed: $allowed app(s) + Phone, emergency, keyboard\n" +
+                durationLine, 16f,
+            color = Color.parseColor("#E8E8EA")
+        ))
+        root.addView(Button(this).apply {
+            text = "Cancel"
+            isAllCaps = false
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                cornerRadius = 44f
+                setColor(Color.parseColor("#FF453A"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 150
+            ).apply { setMargins(0, 36, 0, 0) }
+            setOnClickListener { cancel() }
+        })
+        setContentView(root)
+        Util.vibrate(this, 300L)
+        handler.post(tick)
+    }
+
+    private fun engage() {
+        if (cancelled) return
+        if (minutes == -1L) Prefs.startDangerUnlimited(this)
+        else Prefs.startDanger(this, minutes)
+        startActivity(Intent(this, DangerHomeActivity::class.java))
+        finish()
+    }
+
+    private fun cancel() {
+        cancelled = true
+        handler.removeCallbacks(tick)
+        toast("Danger Lock cancelled.")
+        startActivity(Intent(this, MainActivity::class.java))
+        finish()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() = cancel()
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        super.onDestroy()
+    }
+
+    private fun toast(msg: String) =
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }

@@ -37,6 +37,22 @@ object Util {
     fun dateLine(): String =
         SimpleDateFormat("EEE, d MMM", Locale.US).apply { timeZone = dhaka }
             .format(Date())
+    fun endsAtFull(endMs: Long): String =
+        SimpleDateFormat("EEE, d MMM yyyy, h:mm a", Locale.US)
+            .apply { timeZone = dhaka }.format(Date(endMs)) + " Dhaka"
+    fun vibrate(ctx: Context, ms: Long = 200L) {
+        try {
+            val v = ctx.getSystemService(Context.VIBRATOR_SERVICE)
+                as android.os.Vibrator
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                v.vibrate(android.os.VibrationEffect.createOneShot(
+                    ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION") v.vibrate(ms)
+            }
+        } catch (e: Exception) {
+        }
+    }
     fun endsAt(endMs: Long): String =
         "Ends " + SimpleDateFormat("h:mm a", Locale.US)
             .apply { timeZone = dhaka }.format(Date(endMs)) + " Dhaka"

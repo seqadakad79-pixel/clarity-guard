@@ -118,10 +118,52 @@ class DangerHomeActivity : AppCompatActivity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (Prefs.dangerActive(this)) {
-            toast("No exit until the timer ends.")
+            toast(
+                if (Prefs.dangerUnlimited(this))
+                    "Unlimited: PIN is the only exit (page 2)."
+                else "No exit until the timer ends."
+            )
         } else {
             finish()
         }
+    }
+
+    /** Unlimited exit: PIN only, wrong attempts rate-limited. */
+    private fun pinExitDialog() {
+        if (!Prefs.dangerUnlimited(this)) {
+            toast("Timed Danger: no exit until the timer ends.")
+            return
+        }
+        val waitMs = Prefs.pinLockoutUntil(this) -
+            System.currentTimeMillis()
+        if (waitMs > 0) {
+            toast("Too many wrong PINs. Wait ${waitMs / 1000}s.")
+            return
+        }
+        val input = android.widget.EditText(this).apply {
+            hint = "Enter PIN to exit"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Exit Unlimited Danger?")
+            .setMessage("Enter your PIN. Wrong PINs add a growing delay.")
+            .setView(input)
+            .setPositiveButton("Exit") { _, _ ->
+                if (Prefs.verifyPin(this, input.text.toString())) {
+                    Prefs.endDanger(this)
+                    stopLockTaskQuietly()
+                    toast("Danger Lock ended.")
+                    startActivity(Intent(this, MainActivity::class.java))
+                    finish()
+                } else {
+                    val delay = Prefs.recordPinFail(this)
+                    Util.vibrate(this, 400L)
+                    toast("Wrong PIN. Wait ${delay}s before retrying.")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -178,6 +220,8 @@ class DangerHomeActivity : AppCompatActivity() {
             typeface = android.graphics.Typeface.MONOSPACE
         }
         tvMeta = text("", 13f, Color.parseColor("#8E8E93"))
+        tvClock.isLongClickable = true
+        tvClock.setOnLongClickListener { pinExitDialog(); true }
         page1.addView(tvClock)
         page1.addView(tvDate)
         page1.addView(tvBattery)
@@ -211,6 +255,12 @@ class DangerHomeActivity : AppCompatActivity() {
         page2.addView(Toggles.build(this))
         page2.addView(Toggles.brightness(this))
         page2.addView(lockScreenButton())
+        page2.addView(text("Exit with PIN (Unlimited only)", 15f,
+            bold = true).apply {
+            setPadding(0, 16, 0, 16)
+            isClickable = true
+            setOnClickListener { pinExitDialog() }
+        })
         page2.addView(text("Widgets", 13f,
             Color.parseColor("#8E8E93")).apply {
             setPadding(0, 20, 0, 4)
@@ -428,6 +478,23 @@ class DangerHomeActivity : AppCompatActivity() {
 
     // ---- countdown / state ----
     private fun refresh(): Boolean {
+        if (Prefs.dangerUnlimited(this)) {
+            wasActive = true
+            tvClock.text = Util.clockDigital() + " " + Util.amPm()
+            tvDate.text = Util.dateLine() + " - Dhaka"
+            tvBattery.text = Util.batteryText(this)
+            val elapsed = System.currentTimeMillis() -
+                Prefs.dangerStartedAt(this)
+            tvRemaining.text = "Unlimited - elapsed " +
+                formatRemaining(elapsed.coerceAtLeast(0L))
+            tvMeta.text = Util.clock() +
+                " Dhaka - PIN is the only exit (page 2 / long-press clock)"
+            findViewById<TextView>(ID_PAGE2_META)?.text =
+                Util.clock() + " Dhaka - " + Util.batteryText(this) +
+                    " - Unlimited"
+            ring.progress = 1000
+            return true
+        }
         val remaining = Prefs.dangerEnd(this) - System.currentTimeMillis()
         if (remaining > 0) {
             wasActive = true
@@ -436,8 +503,8 @@ class DangerHomeActivity : AppCompatActivity() {
             tvBattery.text = Util.batteryText(this)
             tvRemaining.text = "Danger Lock ends in " +
                 formatRemaining(remaining)
-            tvMeta.text = Util.clock() + " Dhaka - " +
-                Util.endsAt(Prefs.dangerEnd(this)) +
+            tvMeta.text = Util.clock() + " Dhaka - Ends " +
+                Util.endsAtFull(Prefs.dangerEnd(this)) +
                 if (Util.isDefaultHome(this)) ""
                 else "\nTip: set Clarity Guard as Home app for a stronger lock."
             findViewById<TextView>(ID_PAGE2_META)?.text =

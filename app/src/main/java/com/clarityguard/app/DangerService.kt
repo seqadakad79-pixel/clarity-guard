@@ -71,6 +71,7 @@ class DangerService : AccessibilityService() {
             try {
                 val active = Prefs.dangerActive(this@DangerService)
                 if (active) {
+                    warnBeforeEnd()
                     killBackgroundSweep()
                     val root = rootInActiveWindow
                     val pkg = root?.packageName?.toString() ?: ""
@@ -174,6 +175,53 @@ class DangerService : AccessibilityService() {
             screenReceiver = receiver
         } catch (e: Exception) {
             Prefs.recordError(this, "registerScreen", e)
+        }
+    }
+
+    /** Warning 1 minute before timed Danger ends. */
+    private fun warnBeforeEnd() {
+        try {
+            if (Prefs.dangerUnlimited(this)) return
+            val end = Prefs.dangerEnd(this)
+            val remaining = end - System.currentTimeMillis()
+            if (remaining in 1..65_000L &&
+                Prefs.warnedEndFor(this) != end
+            ) {
+                Prefs.markWarnedEnd(this, end)
+                Util.vibrate(this, 600L)
+                val nm = getSystemService(
+                    android.content.Context.NOTIFICATION_SERVICE
+                ) as android.app.NotificationManager
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    nm.createNotificationChannel(
+                        android.app.NotificationChannel(
+                            "danger", "Danger Lock",
+                            android.app.NotificationManager
+                                .IMPORTANCE_HIGH
+                        )
+                    )
+                }
+                val builder = if (
+                    android.os.Build.VERSION.SDK_INT >= 26
+                ) {
+                    android.app.Notification.Builder(this, "danger")
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.app.Notification.Builder(this)
+                }
+                nm.notify(
+                    7301,
+                    builder.setSmallIcon(R.drawable.ic_shield)
+                        .setContentTitle("Danger Lock ending soon")
+                        .setContentText(
+                            "Danger Lock ends in about 1 minute."
+                        )
+                        .setAutoCancel(true)
+                        .build()
+                )
+            }
+        } catch (e: Exception) {
+            Prefs.recordError(this, "warnBeforeEnd", e)
         }
     }
 
