@@ -4,8 +4,10 @@
         <item name="android:colorPrimary">@color/guard_blue</item>
         <item name="android:colorAccent">@color/guard_blue</item>
         <item name="android:windowBackground">@color/guard_bg</item>
-        <item name="android:statusBarColor">#0B1226</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
     <style name="Theme.ClarityGuard.Danger" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#000000</item>

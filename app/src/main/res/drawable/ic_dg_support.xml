@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glossy digital icon (v3.0): gradient + highlight + shadow, vector only. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+
+    <path android:fillColor="#1E3A8A" android:fillAlpha="0.16" android:pathData="M11,43 a13,3.2 0 1,0 26,0 a13,3.2 0 1,0 -26,0"/>
+    <path android:pathData="M8,6 h32 a4,4 0 0,1 4,4 v20 a4,4 0 0,1 -4,4 H22 L11,43 v-9 H8 a4,4 0 0,1 -4,-4 V10 a4,4 0 0,1 4,-4 Z"><aapt:attr name="android:fillColor"><gradient android:startX="4" android:startY="6" android:endX="44" android:endY="43" android:type="linear"><item android:offset="0" android:color="#7DD3FC"/><item android:offset="1" android:color="#0284C7"/></gradient></aapt:attr></path>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.34" android:pathData="M9,9 C17,6 33,6 41,9 C31,11 18,14 10,18 C7,14 7,11 9,9 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M14,20 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 M24,20 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 M34,20 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"/>
+
+</vector>

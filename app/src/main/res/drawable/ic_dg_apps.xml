@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glossy digital icon (v3.0): gradient + highlight + shadow, vector only. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+
+    <path android:fillColor="#1E3A8A" android:fillAlpha="0.16" android:pathData="M11,43 a13,3.2 0 1,0 26,0 a13,3.2 0 1,0 -26,0"/>
+    <path android:pathData="M6,6 h14 a3,3 0 0,1 3,3 v14 a3,3 0 0,1 -3,3 H6 a3,3 0 0,1 -3,-3 V9 a3,3 0 0,1 3,-3 Z"><aapt:attr name="android:fillColor"><gradient android:startX="3" android:startY="6" android:endX="23" android:endY="26" android:type="linear"><item android:offset="0" android:color="#93C5FD"/><item android:offset="1" android:color="#2563EB"/></gradient></aapt:attr></path>
+    <path android:pathData="M28,6 h14 a3,3 0 0,1 3,3 v9 a3,3 0 0,1 -3,3 H28 a3,3 0 0,1 -3,-3 V9 a3,3 0 0,1 3,-3 Z"><aapt:attr name="android:fillColor"><gradient android:startX="25" android:startY="6" android:endX="45" android:endY="21" android:type="linear"><item android:offset="0" android:color="#F9A8D4"/><item android:offset="1" android:color="#DB2777"/></gradient></aapt:attr></path>
+    <path android:pathData="M6,30 h9 a3,3 0 0,1 3,3 v9 a3,3 0 0,1 -3,3 H6 a3,3 0 0,1 -3,-3 v-9 a3,3 0 0,1 3,-3 Z"><aapt:attr name="android:fillColor"><gradient android:startX="3" android:startY="30" android:endX="18" android:endY="45" android:type="linear"><item android:offset="0" android:color="#FDE68A"/><item android:offset="1" android:color="#F59E0B"/></gradient></aapt:attr></path>
+    <path android:pathData="M22,25 h20 a3,3 0 0,1 3,3 v14 a3,3 0 0,1 -3,3 H22 a3,3 0 0,1 -3,-3 V28 a3,3 0 0,1 3,-3 Z"><aapt:attr name="android:fillColor"><gradient android:startX="19" android:startY="25" android:endX="45" android:endY="45" android:type="linear"><item android:offset="0" android:color="#6EE7B7"/><item android:offset="1" android:color="#059669"/></gradient></aapt:attr></path>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.34" android:pathData="M6,8 C11,6 18,6 22,8 C16,10 10,12 6,15 Z"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.34" android:pathData="M25,27 C31,25 40,25 44,27 C37,29 29,31 24,34 Z"/>
+
+</vector>

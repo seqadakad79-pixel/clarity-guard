@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glossy digital icon (v3.0): gradient + highlight + shadow, vector only. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+
+    <path android:fillColor="#1E3A8A" android:fillAlpha="0.16" android:pathData="M11,43 a13,3.2 0 1,0 26,0 a13,3.2 0 1,0 -26,0"/>
+    <path android:pathData="M18,6 m-12,0 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0"><aapt:attr name="android:fillColor"><gradient android:startX="6" android:startY="6" android:endX="30" android:endY="31" android:type="linear"><item android:offset="0" android:color="#FDE68A"/><item android:offset="1" android:color="#D97706"/></gradient></aapt:attr></path>
+    <path android:fillColor="#FFFBEB" android:pathData="M18,13 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
+    <path android:pathData="M25,25 L42,42 l-5,5 L20,30 Z"><aapt:attr name="android:fillColor"><gradient android:startX="20" android:startY="25" android:endX="47" android:endY="47" android:type="linear"><item android:offset="0" android:color="#FCD34D"/><item android:offset="1" android:color="#B45309"/></gradient></aapt:attr></path>
+    <path android:fillColor="#B45309" android:pathData="M34,34 l6,-2 -2,6 Z M39,39 l6,-2 -2,6 Z"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.34" android:pathData="M10,11 C14,7 21,6 27,9 C20,10 14,13 11,17 Z"/>
+
+</vector>

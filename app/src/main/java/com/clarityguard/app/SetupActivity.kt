@@ -35,25 +35,60 @@ import android.view.MotionEvent
 class MainActivity : Activity() {
 
     private lateinit var root: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var bottomNav: LinearLayout
     private var durationMinutes = 60L
+    private var tab = "home" // home | support | danger | profile
+    private var guideIndex = 0
+    private var guideDir = 1
+    private val guideHandler = android.os.Handler(
+        android.os.Looper.getMainLooper()
+    )
+    private val guideAuto = object : Runnable {
+        override fun run() {
+            if (tab == "home" && ::scroll.isInitialized &&
+                scroll.scrollY < dp(160)
+            ) {
+                guideDir = 1
+                guideIndex = (guideIndex + 1) % 4
+                build()
+            } else {
+                guideHandler.postDelayed(this, 4500L)
+            }
+        }
+    }
+
+    private fun dp(v: Int): Int =
+        (v * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (redirectIfDanger()) return
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(36, 28, 36, 36)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    Color.parseColor("#070B1E"),
-                    Color.parseColor("#101736"),
-                    Color.parseColor("#1B0F33"),
-                    Color.parseColor("#05070F")
-                )
+            setPadding(dp(16), dp(10), dp(16), dp(18))
+        }
+        scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#F7F9FC"))
+            isFillViewport = true
+            addView(root)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             )
         }
-        setContentView(ScrollView(this).apply { addView(root) })
+        bottomNav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(8))
+            setBackgroundColor(Color.WHITE)
+            elevation = dp(10).toFloat()
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#F7F9FC"))
+            addView(scroll)
+            addView(bottomNav)
+        })
         build()
         // Update check on open (v2.5); banner appears if newer.
         Updater.checkAsync(this) {
@@ -89,6 +124,11 @@ class MainActivity : Activity() {
         if (::root.isInitialized) build()
     }
 
+    override fun onPause() {
+        guideHandler.removeCallbacks(guideAuto)
+        super.onPause()
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(
         requestCode: Int, resultCode: Int, data: Intent?
@@ -104,10 +144,15 @@ class MainActivity : Activity() {
             redirectIfDanger()
             return
         }
-        // Danger OFF: Back exits the app normally. If Clarity is the
-        // default Home app, finishing would land back on our own
-        // setup (Home route) - the "cannot exit, keeps returning"
-        // loop Sakib reported. Go to the other (ColorOS) launcher.
+        if (tab != "home") {
+            tab = "home"
+            build()
+            scroll.scrollTo(0, 0)
+            return
+        }
+        // Danger OFF: Back exits the app normally. If Danger Guard
+        // is the default Home app, finishing would land back on
+        // our own setup (Home route) - go to the other launcher.
         if (Util.isDefaultHome(this)) {
             try {
                 val home = Intent(Intent.ACTION_MAIN)
@@ -145,34 +190,53 @@ class MainActivity : Activity() {
         return true
     }
 
-    // ---- small UI helpers ----
+    private fun goTab(t: String) {
+        tab = t
+        build()
+        scroll.scrollTo(0, 0)
+    }
+
+    // ---- light realistic UI helpers (v3.0) ----
     private fun label(
         s: String, size: Float = 15f, bold: Boolean = false,
-        color: Int = Color.parseColor("#F5F7FF")
+        color: Int = Color.parseColor("#111827")
     ): TextView = TextView(this).apply {
         text = s
         textSize = size
         setTextColor(color)
         if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        setPadding(0, 6, 0, 6)
+        setPadding(0, dp(2), 0, dp(2))
     }
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(36, 28, 36, 28)
-        elevation = 18f
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        elevation = dp(3).toFloat()
         background = GradientDrawable().apply {
-            cornerRadius = 56f
-            setColor(Color.argb(38, 255, 255, 255))
-            setStroke(2, Color.argb(70, 255, 255, 255))
+            cornerRadius = dp(20).toFloat()
+            setColor(Color.WHITE)
+            setStroke(dp(1), Color.parseColor("#E3E8F2"))
         }
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { setMargins(0, 14, 0, 14) }
+        ).apply { setMargins(0, dp(6), 0, dp(6)) }
     }
 
-    // Smart pill button (v2.4): no stock Android button anywhere.
+    private fun pressFx(v: View) {
+        v.setOnTouchListener { view, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN ->
+                    view.animate().scaleX(0.97f).scaleY(0.97f)
+                        .setDuration(90L).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    view.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(140L).start()
+            }
+            false
+        }
+    }
+
     private fun button(s: String, primary: Boolean = false,
                        action: () -> Unit): View =
         TextView(this).apply {
@@ -181,35 +245,26 @@ class MainActivity : Activity() {
             textSize = 15f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             isClickable = true
-            setTextColor(if (primary) Color.WHITE
-                         else Color.parseColor("#DCE8FF"))
+            setTextColor(
+                if (primary) Color.WHITE
+                else Color.parseColor("#1D4ED8")
+            )
             background = if (primary) GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(
-                    Color.parseColor("#2563EB"),
-                    Color.parseColor("#7C3AED")
+                    Color.parseColor("#2E7CF6"),
+                    Color.parseColor("#1D4ED8")
                 )
-            ).apply { cornerRadius = 40f }
+            ).apply { cornerRadius = dp(24).toFloat() }
             else GradientDrawable().apply {
-                cornerRadius = 40f
-                setColor(Color.argb(42, 255, 255, 255))
-                setStroke(2, Color.argb(60, 255, 255, 255))
+                cornerRadius = dp(24).toFloat()
+                setColor(Color.parseColor("#EFF6FF"))
+                setStroke(dp(1), Color.parseColor("#BFDBFE"))
             }
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 132
-            ).apply { setMargins(0, 10, 0, 10) }
-            setOnTouchListener { v, e ->
-                when (e.action) {
-                    android.view.MotionEvent.ACTION_DOWN ->
-                        v.animate().scaleX(0.97f).scaleY(0.97f)
-                            .setDuration(90L).start()
-                    android.view.MotionEvent.ACTION_UP,
-                    android.view.MotionEvent.ACTION_CANCEL ->
-                        v.animate().scaleX(1f).scaleY(1f)
-                            .setDuration(140L).start()
-                }
-                false
-            }
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
+            ).apply { setMargins(0, dp(5), 0, dp(5)) }
+            pressFx(this)
             setOnClickListener { action() }
         }
 
@@ -219,80 +274,584 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 14, 0, 14)
+            setPadding(0, dp(9), 0, dp(9))
             isClickable = true
             setOnClickListener { action() }
         }
-        row.addView(label(if (done) "✓" else "○", 20f, bold = true,
-            color = if (done) Color.parseColor("#0E7A4F")
-                    else Color.parseColor("#B3261E")))
+        row.addView(label(if (done) "✓" else "○", 19f, bold = true,
+            color = if (done) Color.parseColor("#059669")
+                    else Color.parseColor("#DC2626")))
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 0, 0, 0)
+            setPadding(dp(12), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        col.addView(label(title, 16f, bold = true))
-        if (hint.isNotEmpty()) col.addView(label(hint, 12f, color = Color.parseColor("#A9B4D0")))
+        col.addView(label(title, 15f, bold = true))
+        if (hint.isNotEmpty()) col.addView(
+            label(hint, 12f, color = Color.parseColor("#6B7280"))
+        )
         row.addView(col)
-        row.addView(label("›", 22f, color = Color.parseColor("#8E8E93")))
+        row.addView(label("›", 22f,
+            color = Color.parseColor("#9CA3AF")))
         return row
     }
 
-    private fun build() {
-        root.removeAllViews()
-        val header = LinearLayout(this).apply {
+    private fun header(): View {
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 8, 0, 4)
+            setPadding(0, dp(4), 0, dp(10))
         }
-        header.addView(ImageView(this).apply {
+        row.addView(ImageView(this).apply {
             setImageResource(R.drawable.ic_launcher_foreground)
-            layoutParams = LinearLayout.LayoutParams(150, 150)
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
         })
-        header.addView(label("Danger Guard", 30f, bold = true).apply {
-            setPadding(24, 0, 0, 0)
+        row.addView(label("Danger", 24f, bold = true,
+            color = Color.parseColor("#1D6FF2")).apply {
+            setPadding(dp(8), 0, 0, 0)
         })
-        root.addView(header)
-        root.addView(label(
-            "Stay Focus Your Goal", 14f,
-            color = Color.parseColor("#A9B4D0")
-        ))
-        root.addView(label(diagnosticsLine(), 10f,
-            color = Color.parseColor("#7E8AA8")))
+        row.addView(label(" Guard", 24f, bold = true,
+            color = Color.parseColor("#7FB3F7")))
+        row.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        })
+        row.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_dg_gear)
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#EEF2F7"))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            isClickable = true
+            pressFx(this)
+            setOnClickListener { goTab("profile") }
+        })
+        return row
+    }
 
-        // Update banner (v2.5): only when a newer release exists.
+    private fun sectionTitle(s: String): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(14), 0, dp(8))
+        }
+        row.addView(View(this).apply {
+            setBackgroundColor(Color.parseColor("#2563EB"))
+            layoutParams = LinearLayout.LayoutParams(dp(4), dp(22))
+                .apply { setMargins(0, 0, dp(10), 0) }
+        })
+        row.addView(label(s, 19f, bold = true))
+        row.addView(View(this).apply {
+            setBackgroundColor(Color.parseColor("#D7DEEA"))
+            layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
+                .apply { setMargins(dp(14), 0, 0, 0) }
+        })
+        return row
+    }
+
+    // Swipeable guide carousel (v3.0): 4 guide cards, dots,
+    // swipe left/right, gentle auto-advance on Home.
+    private fun guideCarousel(): View {
+        val allowed = Prefs.whitelist(this).size
+        val acc = Util.accessibilityEnabled(this)
+        data class Guide(
+            val pill: String, val title: String, val sub: String,
+            val btn: String, val icon: Int, val action: () -> Unit
+        )
+        val guides = listOf(
+            Guide("SAFE FOCUS", "Stay Focus\nYour Goal",
+                "Only your apps.", "Start Danger",
+                R.drawable.ic_dg_shield_big) { goTab("danger") },
+            Guide("ALLOWED APPS", "Choose Your\nApps",
+                "$allowed selected", "Select Apps",
+                R.drawable.ic_dg_apps) {
+                startActivity(Intent(this, PickerActivity::class.java))
+            },
+            Guide("ADMIN UNLOCK", "Need Help?\nAsk Admin",
+                AdminApi.ADMIN_PHONE_DISPLAY, "Unlock Request",
+                R.drawable.ic_dg_unlock) { goTab("support") },
+            Guide("PERMISSIONS", "Ready\nCheck",
+                if (acc) "Accessibility ON" else "Setup needed",
+                "Check Setup", R.drawable.ic_dg_perm) {
+                goTab("profile")
+            }
+        )
+        val g = guides[guideIndex % guides.size]
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val banner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(16), dp(10), dp(16))
+            elevation = dp(4).toFloat()
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.parseColor("#EFF6FF"),
+                    Color.parseColor("#F5F3FF")
+                )
+            ).apply {
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), Color.parseColor("#DCE6F5"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val pillRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        pillRow.addView(label(g.pill, 11f, bold = true,
+            color = Color.parseColor("#374151")).apply {
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.parseColor("#E0E9FF"))
+            }
+        })
+        pillRow.addView(label("  ● LIVE", 11f, bold = true,
+            color = Color.parseColor("#16A34A")))
+        left.addView(pillRow)
+        left.addView(label(g.title, 23f, bold = true).apply {
+            setPadding(0, dp(10), 0, 0)
+            setLineSpacing(0f, 1.08f)
+        })
+        left.addView(label(g.sub, 13f,
+            color = Color.parseColor("#2563EB")))
+        left.addView(TextView(this).apply {
+            text = g.btn
+            gravity = Gravity.CENTER
+            textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            isClickable = true
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.parseColor("#2E7CF6"),
+                    Color.parseColor("#1D4ED8")
+                )
+            ).apply { cornerRadius = dp(24).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)
+            ).apply {
+                setMargins(0, dp(12), 0, 0)
+                width = dp(158)
+            }
+            pressFx(this)
+            setOnClickListener { g.action() }
+        })
+        banner.addView(left)
+        banner.addView(ImageView(this).apply {
+            setImageResource(g.icon)
+            layoutParams = LinearLayout.LayoutParams(dp(122), dp(122))
+        })
+        // Swipe left/right to change guide card.
+        val detector = GestureDetector(this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
+                override fun onFling(
+                    e1: MotionEvent?, e2: MotionEvent,
+                    vx: Float, vy: Float
+                ): Boolean {
+                    if (e1 == null) return false
+                    val dx = e2.x - e1.x
+                    if (kotlin.math.abs(dx) > dp(48) &&
+                        kotlin.math.abs(dx) > kotlin.math.abs(e2.y - e1.y)
+                    ) {
+                        guideDir = if (dx < 0) 1 else -1
+                        guideIndex = (guideIndex + guideDir +
+                            guides.size) % guides.size
+                        build()
+                        return true
+                    }
+                    return false
+                }
+            })
+        banner.setOnTouchListener { _, e ->
+            guideHandler.removeCallbacks(guideAuto)
+            guideHandler.postDelayed(guideAuto, 6000L)
+            detector.onTouchEvent(e)
+        }
+        banner.translationX = (guideDir * dp(36)).toFloat()
+        banner.alpha = 0.35f
+        banner.animate().translationX(0f).alpha(1f)
+            .setDuration(260L).start()
+        wrap.addView(banner)
+        // Dots
+        val dots = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(9), 0, 0)
+        }
+        for (i in guides.indices) {
+            dots.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(4).toFloat()
+                    setColor(
+                        if (i == guideIndex)
+                            Color.parseColor("#2563EB")
+                        else Color.parseColor("#CBD5E1")
+                    )
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    if (i == guideIndex) dp(22) else dp(8), dp(8)
+                ).apply { setMargins(dp(3), 0, dp(3), 0) }
+                isClickable = true
+                setOnClickListener {
+                    guideDir = if (i > guideIndex) 1 else -1
+                    guideIndex = i
+                    build()
+                }
+            })
+        }
+        wrap.addView(dots)
+        guideHandler.removeCallbacks(guideAuto)
+        guideHandler.postDelayed(guideAuto, 4500L)
+        return wrap
+    }
+
+    private fun featureCard(
+        icon: Int, pastel: String, title: String, sub: String,
+        subColor: String, action: () -> Unit
+    ): View {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(14), dp(14))
+            elevation = dp(3).toFloat()
+            isClickable = true
+            background = GradientDrawable().apply {
+                cornerRadius = dp(22).toFloat()
+                setColor(Color.WHITE)
+                setStroke(dp(1), Color.parseColor("#E3E8F2"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                .apply { setMargins(dp(5), dp(5), dp(5), dp(5)) }
+            pressFx(this)
+            setOnClickListener { action() }
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(ImageView(this).apply {
+            setImageResource(icon)
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor(pastel))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+        })
+        top.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        })
+        top.addView(label("›", 20f,
+            color = Color.parseColor("#B6C0D2")))
+        c.addView(top)
+        c.addView(label(title, 16f, bold = true).apply {
+            setPadding(0, dp(14), 0, 0)
+            maxLines = 1
+        })
+        c.addView(label(sub, 12f,
+            color = Color.parseColor(subColor)).apply {
+            maxLines = 1
+        })
+        return c
+    }
+
+    private fun featureRow(a: View, b: View): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(a)
+            addView(b)
+        }
+
+    private fun build() {
+        guideHandler.removeCallbacks(guideAuto)
+        root.removeAllViews()
+        renderBottomNav()
+        root.addView(header())
+        // Update banner: only when a newer release exists.
         Updater.pendingUpdate(this)?.let { (tag, _) ->
             val banner = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(36, 28, 36, 28)
+                setPadding(dp(16), dp(13), dp(16), dp(13))
                 isClickable = true
+                elevation = dp(4).toFloat()
                 background = GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
                     intArrayOf(
-                        Color.parseColor("#2563EB"),
+                        Color.parseColor("#2E7CF6"),
                         Color.parseColor("#7C3AED")
                     )
-                ).apply { cornerRadius = 48f }
+                ).apply { cornerRadius = dp(20).toFloat() }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, 14, 0, 14) }
+                ).apply { setMargins(0, 0, 0, dp(10)) }
+                pressFx(this)
                 setOnClickListener { Updater.startUpdate(this@MainActivity) }
             }
             banner.addView(label(
                 "Update available: Danger Guard " +
                     tag.removePrefix("v"),
-                17f, bold = true, color = Color.WHITE))
-            banner.addView(label(
-                "Tap to update",
-                14f, color = Color.WHITE))
+                16f, bold = true, color = Color.WHITE))
+            banner.addView(label("Tap to update", 13f,
+                color = Color.WHITE))
             root.addView(banner)
         }
+        when (tab) {
+            "danger" -> buildDanger()
+            "support" -> buildSupport()
+            "profile" -> buildProfile()
+            else -> buildHome()
+        }
+        root.addView(label("Created by Ruhan", 12f,
+            color = Color.parseColor("#9AA6BA")).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, dp(4))
+        })
+    }
 
-        // Permissions
+    private fun buildHome() {
+        root.addView(guideCarousel())
+        root.addView(sectionTitle("Features"))
+        val allowed = Prefs.whitelist(this).size
+        val acc = Util.accessibilityEnabled(this)
+        val who = Prefs.userName(this)
+        val upd = Updater.pendingUpdate(this)
+        root.addView(featureRow(
+            featureCard(R.drawable.ic_dg_danger, "#FEE2E2",
+                "Danger Mode", "Focus lock", "#DC2626") {
+                goTab("danger")
+            },
+            featureCard(R.drawable.ic_dg_apps, "#DBEAFE",
+                "Allowed Apps", "$allowed selected", "#2563EB") {
+                startActivity(Intent(this, PickerActivity::class.java))
+            }
+        ))
+        root.addView(featureRow(
+            featureCard(R.drawable.ic_dg_perm, "#D1FAE5",
+                "Permissions",
+                if (acc) "Ready" else "Setup needed",
+                if (acc) "#059669" else "#DC2626") {
+                goTab("profile")
+            },
+            featureCard(R.drawable.ic_dg_unlock, "#CCFBF1",
+                "Admin Unlock", "Request help", "#0D9488") {
+                goTab("support")
+            }
+        ))
+        root.addView(featureRow(
+            featureCard(R.drawable.ic_dg_widget, "#EDE9FE",
+                "Widgets", "Home screen", "#7C3AED") {
+                Widgets.startPick(this, Widgets.host(this))
+            },
+            featureCard(R.drawable.ic_dg_profile, "#FFE4E6",
+                "My Info",
+                if (who.isEmpty()) "Set profile" else who,
+                "#E11D48") {
+                userInfoDialog(firstTime = false)
+            }
+        ))
+        root.addView(featureRow(
+            featureCard(R.drawable.ic_dg_update, "#DBEAFE",
+                "Update",
+                if (upd != null) upd.first + " available" else "v3.0",
+                "#2563EB") {
+                if (upd != null) Updater.startUpdate(this)
+                else {
+                    toast("Checking for update...")
+                    Updater.checkAsync(this) {
+                        runOnUiThread { build() }
+                    }
+                }
+            },
+            featureCard(R.drawable.ic_dg_support, "#E0F2FE",
+                "Support", AdminApi.ADMIN_PHONE_DISPLAY,
+                "#0284C7") {
+                goTab("support")
+            }
+        ))
+    }
+
+    private fun buildDanger() {
+        root.addView(sectionTitle("Danger Mode"))
+        val danger = card()
+        if (!Util.accessibilityEnabled(this)) {
+            danger.addView(label(
+                "Accessibility OFF - turn it on first.", 13f,
+                bold = true, color = Color.parseColor("#DC2626")))
+            danger.addView(button("Open Accessibility") {
+                openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            })
+        }
+        val allowed = Prefs.whitelist(this).size
+        danger.addView(button("Allowed Apps  •  $allowed selected") {
+            startActivity(Intent(this, PickerActivity::class.java))
+        })
+        danger.addView(label("Duration", 15f, bold = true))
+        val presets = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        for ((text, mins) in listOf(
+            "1m" to 1L, "30m" to 30L, "1h" to 60L, "24h" to 1440L
+        )) {
+            presets.addView(TextView(this).apply {
+                this.text = text
+                gravity = Gravity.CENTER
+                textSize = 15f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                isClickable = true
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+                    .apply { setMargins(dp(3), dp(4), dp(3), dp(4)) }
+                pressFx(this)
+                setOnClickListener {
+                    durationMinutes = mins
+                    build()
+                }
+                background = if (durationMinutes == mins)
+                    GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(
+                            Color.parseColor("#2E7CF6"),
+                            Color.parseColor("#1D4ED8")
+                        )
+                    ).apply { cornerRadius = dp(16).toFloat() }
+                else GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(Color.parseColor("#EFF6FF"))
+                    setStroke(dp(1), Color.parseColor("#BFDBFE"))
+                }
+                setTextColor(
+                    if (durationMinutes == mins) Color.WHITE
+                    else Color.parseColor("#1D4ED8")
+                )
+            })
+        }
+        danger.addView(presets)
+        val etMinutes = EditText(this).apply {
+            hint = "Minutes (max 1440)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(durationMinutes.toString())
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            textSize = 15f
+            setTextColor(Color.parseColor("#111827"))
+            setHintTextColor(Color.parseColor("#9CA3AF"))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(Color.parseColor("#F8FAFC"))
+                setStroke(dp(1), Color.parseColor("#DCE6F5"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, dp(6), 0, dp(6)) }
+        }
+        danger.addView(etMinutes)
+        danger.addView(switchRow(
+            "Allow SMS app", Prefs.allowSms(this)
+        ) { Prefs.setAllowSms(this, it) })
+        danger.addView(button(
+            if (Prefs.hasPin(this)) "Change PIN" else "Set PIN"
+        ) { pinDialog(setNew = true) })
+        danger.addView(button("Start Danger", primary = true) {
+            val mins = etMinutes.text.toString().toLongOrNull()
+                ?: durationMinutes
+            if (mins > 1440L) {
+                toast("Maximum is 1440 minutes (24 hours).")
+                etMinutes.setText("1440")
+            }
+            startFlow(mins.coerceIn(1L, 1440L))
+        })
+        danger.addView(label("No exit until timer ends.", 12f,
+            color = Color.parseColor("#6B7280")).apply {
+            gravity = Gravity.CENTER
+        })
+        root.addView(danger)
+    }
+
+    private fun buildSupport() {
+        root.addView(sectionTitle("Support"))
+        val contact = card()
+        val who = Prefs.userName(this)
+        contact.addView(label("Admin", 17f, bold = true))
+        contact.addView(label(
+            (if (who.isEmpty()) "Info not set" else who) +
+                "  •  " + AdminApi.deviceCode(this) +
+                "\n" + AdminApi.ADMIN_PHONE_DISPLAY,
+            13f, color = Color.parseColor("#6B7280")
+        ))
+        contact.addView(button("Unlock Request", primary = true) {
+            toast("Sending unlock request...")
+            AdminApi.unlockRequestAsync(this) { ok ->
+                runOnUiThread {
+                    toast(
+                        if (ok) "Request sent. Admin will review."
+                        else "Request failed. Call or WhatsApp " +
+                            AdminApi.ADMIN_PHONE_DISPLAY
+                    )
+                }
+            }
+        })
+        contact.addView(button(
+            "Call " + AdminApi.ADMIN_PHONE_DISPLAY
+        ) {
+            try {
+                startActivity(AdminApi.callIntent())
+            } catch (e: Exception) {
+                toast("Call " + AdminApi.ADMIN_PHONE_DISPLAY)
+            }
+        })
+        contact.addView(button("WhatsApp") {
+            try {
+                startActivity(AdminApi.whatsAppIntent(this))
+            } catch (e: Exception) {
+                toast(
+                    "WhatsApp not available. Call " +
+                        AdminApi.ADMIN_PHONE_DISPLAY
+                )
+            }
+        })
+        contact.addView(button("My info") {
+            userInfoDialog(firstTime = false)
+        })
+        root.addView(contact)
+    }
+
+    private fun buildProfile() {
+        root.addView(sectionTitle("Profile"))
+        val info = card()
+        val who = Prefs.userName(this)
+        val phone = Prefs.userPhone(this)
+        info.addView(label(
+            if (who.isEmpty()) "Info not set" else who,
+            17f, bold = true))
+        info.addView(label(
+            (if (phone.isEmpty()) AdminApi.ADMIN_PHONE_DISPLAY
+             else phone) + "  •  " + AdminApi.deviceCode(this),
+            13f, color = Color.parseColor("#6B7280")))
+        info.addView(label(diagnosticsLine(), 11f,
+            color = Color.parseColor("#9AA6BA")))
+        info.addView(button("My info") {
+            userInfoDialog(firstTime = false)
+        })
+        root.addView(info)
+
+        root.addView(sectionTitle("Permissions"))
         val perm = card()
-        perm.addView(label("Setup", 18f, bold = true))
         perm.addView(checkRow(
             "Accessibility service", Util.accessibilityEnabled(this),
             ""
@@ -308,7 +867,7 @@ class MainActivity : Activity() {
             )
         })
         perm.addView(checkRow(
-            "Device Admin (optional)", Util.isDeviceAdmin(this),
+            "Device Admin", Util.isDeviceAdmin(this),
             "Optional"
         ) {
             try {
@@ -341,79 +900,10 @@ class MainActivity : Activity() {
             )
             toast("Battery: Unrestricted. Autostart: Allow.")
         })
-        root.addView(perm)
-
-        // Allowed apps + duration + options
-        val danger = card()
-        danger.addView(label("Danger Lock", 18f, bold = true))
-        val allowed = Prefs.whitelist(this).size
-        danger.addView(button("Apps  •  $allowed selected") {
-            startActivity(Intent(this, PickerActivity::class.java))
-        })
-        danger.addView(label("Duration", 16f, bold = true))
-        val presets = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        for ((text, mins) in listOf(
-            "1m" to 1L, "30m" to 30L, "1h" to 60L, "24h" to 1440L
-        )) {
-            presets.addView(TextView(this).apply {
-                this.text = text
-                gravity = Gravity.CENTER
-                textSize = 15f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                isClickable = true
-                layoutParams = LinearLayout.LayoutParams(0, 118, 1f)
-                    .apply { setMargins(6, 6, 6, 6) }
-                setOnClickListener {
-                    durationMinutes = mins
-                    build()
-                }
-                background = if (durationMinutes == mins)
-                    GradientDrawable(
-                        GradientDrawable.Orientation.LEFT_RIGHT,
-                        intArrayOf(
-                            Color.parseColor("#2563EB"),
-                            Color.parseColor("#7C3AED")
-                        )
-                    ).apply { cornerRadius = 36f }
-                else GradientDrawable().apply {
-                    cornerRadius = 36f
-                    setColor(Color.argb(42,255,255,255))
-                }
-                setTextColor(
-                    if (durationMinutes == mins) Color.WHITE
-                    else Color.parseColor("#DCE8FF")
-                )
-            })
-        }
-        danger.addView(presets)
-        val etMinutes = EditText(this).apply {
-            hint = "Minutes (max 1440)"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText(durationMinutes.toString())
-            setPadding(40, 34, 40, 34)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#A9B4D0"))
-            background = GradientDrawable().apply {
-                cornerRadius = 36f
-                setColor(Color.argb(42,255,255,255))
-                setStroke(2, Color.argb(60,255,255,255))
-            }
-        }
-        danger.addView(etMinutes)
-        danger.addView(switchRow(
-            "Allow SMS app", Prefs.allowSms(this)
-        ) { Prefs.setAllowSms(this, it) })
-        // v2.1: Pin toggle REMOVED - screen pinning blocked allowed
-        // apps from opening. Enforcement + Home app is the lock.
-        danger.addView(button("Widget") {
+        perm.addView(button("Widget") {
             Widgets.startPick(this, Widgets.host(this))
         })
-
-        danger.addView(button(
-            "Notifications"
-        ) {
+        perm.addView(button("Notifications") {
             try {
                 startActivity(Intent(
                     "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
@@ -423,78 +913,52 @@ class MainActivity : Activity() {
                 toast("Settings > Notifications > Notification access")
             }
         })
-        danger.addView(button(
+        perm.addView(button(
             if (Prefs.hasPin(this)) "Change PIN" else "Set PIN"
         ) { pinDialog(setNew = true) })
-        danger.addView(button("Start Danger Lock", primary = true) {
-            val mins = etMinutes.text.toString().toLongOrNull()
-                ?: durationMinutes
-            if (mins > 1440L) {
-                toast("Maximum is 1440 minutes (24 hours).")
-                etMinutes.setText("1440")
-            }
-            startFlow(mins.coerceIn(1L, 1440L))
-        })
-        root.addView(danger)
+        root.addView(perm)
+    }
 
-        // Contact admin (v2.6): unlock request, call, WhatsApp,
-        // user info. Number shown exactly as Sakib gave it.
-        val contact = card()
-        contact.addView(label("Admin", 18f, bold = true))
-        val who = Prefs.userName(this)
-        contact.addView(label(
-            (if (who.isEmpty()) "Info not set" else who) +
-                "  •  " + AdminApi.deviceCode(this) +
-                "\n" + AdminApi.ADMIN_PHONE_DISPLAY,
-            13f, color = Color.parseColor("#A9B4D0")
-        ))
-        contact.addView(button("My info") {
-            userInfoDialog(firstTime = false)
-        })
-        contact.addView(button("Unlock Request") {
-            toast("Sending unlock request...")
-            AdminApi.unlockRequestAsync(this) { ok ->
-                runOnUiThread {
-                    toast(
-                        if (ok) "Request sent. Admin will review."
-                        else "Request failed. Call or WhatsApp " +
-                            AdminApi.ADMIN_PHONE_DISPLAY
-                    )
-                }
+    private fun renderBottomNav() {
+        if (!::bottomNav.isInitialized) return
+        bottomNav.removeAllViews()
+        val items = listOf(
+            Triple("home", "HOME", R.drawable.ic_dg_home),
+            Triple("support", "Support", R.drawable.ic_dg_support),
+            Triple("danger", "Danger", R.drawable.ic_dg_danger),
+            Triple("profile", "Profile", R.drawable.ic_dg_profile)
+        )
+        for ((key, text, icon) in items) {
+            val selected = tab == key
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                setPadding(dp(4), dp(5), dp(4), dp(4))
+                background = if (selected) GradientDrawable().apply {
+                    cornerRadius = dp(22).toFloat()
+                    setColor(Color.parseColor("#EFF4FF"))
+                } else null
+                layoutParams = LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { setMargins(dp(3), 0, dp(3), 0) }
+                pressFx(this)
+                setOnClickListener { goTab(key) }
             }
-        })
-        contact.addView(button(
-            "Call " + AdminApi.ADMIN_PHONE_DISPLAY
-        ) {
-            try {
-                startActivity(AdminApi.callIntent())
-            } catch (e: Exception) {
-                toast("Call " + AdminApi.ADMIN_PHONE_DISPLAY)
-            }
-        })
-        contact.addView(button("WhatsApp") {
-            try {
-                startActivity(AdminApi.whatsAppIntent(this))
-            } catch (e: Exception) {
-                toast(
-                    "WhatsApp not available. Call " +
-                        AdminApi.ADMIN_PHONE_DISPLAY
-                )
-            }
-        })
-        root.addView(contact)
-
-        root.addView(label(
-            "No exit until timer ends.", 12f,
-            color = Color.parseColor("#A9B4D0")
-        ).apply { gravity = Gravity.CENTER })
-        root.addView(label(
-            "Created by Ruhan", 12f,
-            color = Color.parseColor("#8E97A5")
-        ).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 36, 0, 12)
-        })
+            item.addView(ImageView(this).apply {
+                setImageResource(icon)
+                alpha = if (selected) 1f else 0.72f
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+            })
+            item.addView(label(text, 11f, bold = selected,
+                color = if (selected)
+                    Color.parseColor("#111827")
+                else Color.parseColor("#2563EB")).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(1), 0, 0)
+            })
+            bottomNav.addView(item)
+        }
     }
 
     private fun switchRow(
@@ -503,7 +967,7 @@ class MainActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 10, 0, 10)
+            setPadding(0, dp(6), 0, dp(6))
         }
         row.addView(label(title, 15f).apply {
             layoutParams = LinearLayout.LayoutParams(0,
@@ -518,7 +982,7 @@ class MainActivity : Activity() {
 
     private fun diagnosticsLine(): String {
         val acc = if (Util.accessibilityEnabled(this)) "ON" else "OFF"
-        return "v2.9  •  Accessibility $acc  •  Blocked " +
+        return "v3.0  •  Accessibility $acc  •  Blocked " +
             Prefs.escapeCount(this) +
             (if (Prefs.lastError(this).isEmpty()) ""
              else "  •  " + Prefs.lastError(this))
@@ -698,8 +1162,8 @@ class MainActivity : Activity() {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }
 
-/** Allowed-apps picker v2.9: tabs (All / Selected / System),
- *  swipe or tap, 4-column glass grid, real icons, minimal text. */
+/** Allowed-apps picker: tabs (All / Selected / System),
+ *  swipe or tap, 4-column light grid, real icons, minimal text. */
 class PickerActivity : Activity() {
 
     private lateinit var gridBox: LinearLayout
@@ -722,37 +1186,37 @@ class PickerActivity : Activity() {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    Color.parseColor("#070B1E"),
-                    Color.parseColor("#121A3D"),
-                    Color.parseColor("#1B0F33"),
-                    Color.parseColor("#05070F")
+                    Color.parseColor("#F7F9FC"),
+                    Color.parseColor("#EFF6FF"),
+                    Color.parseColor("#F5F3FF"),
+                    Color.parseColor("#FFFFFF")
                 )
             )
         }
         root.addView(TextView(this).apply {
-            text = "Apps"
+            text = "Allowed Apps"
             textSize = 28f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#111827"))
         })
         countLine = TextView(this).apply {
             text = "…"
             textSize = 12f
-            setTextColor(Color.parseColor("#A9B4D0"))
+            setTextColor(Color.parseColor("#6B7280"))
             setPadding(0, 4, 0, 14)
         }
         root.addView(countLine)
         // Minimal search: icon + short hint, glass pill.
         root.addView(EditText(this).apply {
             hint = "⌕  Search"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#8E9BB8"))
+            setTextColor(Color.parseColor("#111827"))
+            setHintTextColor(Color.parseColor("#9CA3AF"))
             textSize = 15f
             setPadding(42, 30, 42, 30)
             background = GradientDrawable().apply {
                 cornerRadius = 44f
-                setColor(Color.argb(40, 255, 255, 255))
-                setStroke(2, Color.argb(65, 255, 255, 255))
+                setColor(Color.WHITE)
+                setStroke(2, Color.parseColor("#DCE6F5"))
             }
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun afterTextChanged(
@@ -877,7 +1341,7 @@ class PickerActivity : Activity() {
                 isClickable = true
                 setTextColor(
                     if (active) Color.WHITE
-                    else Color.parseColor("#A9B4D0")
+                    else Color.parseColor("#2563EB")
                 )
                 elevation = if (active) 14f else 0f
                 background = if (active) GradientDrawable(
@@ -889,8 +1353,8 @@ class PickerActivity : Activity() {
                 ).apply { cornerRadius = 42f }
                 else GradientDrawable().apply {
                     cornerRadius = 42f
-                    setColor(Color.argb(34, 255, 255, 255))
-                    setStroke(2, Color.argb(55, 255, 255, 255))
+                    setColor(Color.parseColor("#EFF6FF"))
+                    setStroke(2, Color.parseColor("#BFDBFE"))
                 }
                 layoutParams = LinearLayout.LayoutParams(0, 112, 1f)
                     .apply { setMargins(6, 0, 6, 0) }
@@ -918,7 +1382,7 @@ class PickerActivity : Activity() {
                        else "No apps"
                 gravity = Gravity.CENTER
                 textSize = 14f
-                setTextColor(Color.parseColor("#8E9BB8"))
+                setTextColor(Color.parseColor("#9CA3AF"))
                 setPadding(0, 90, 0, 90)
             })
         }
@@ -941,11 +1405,11 @@ class PickerActivity : Activity() {
                 background = GradientDrawable().apply {
                     cornerRadius = 44f
                     if (isSel) {
-                        setColor(Color.argb(72, 99, 102, 241))
-                        setStroke(3, Color.parseColor("#8B5CF6"))
+                        setColor(Color.parseColor("#DBEAFE"))
+                        setStroke(3, Color.parseColor("#2563EB"))
                     } else {
-                        setColor(Color.argb(30, 255, 255, 255))
-                        setStroke(2, Color.argb(48, 255, 255, 255))
+                        setColor(Color.WHITE)
+                        setStroke(2, Color.parseColor("#E3E8F2"))
                     }
                 }
                 layoutParams = LinearLayout.LayoutParams(0,
@@ -999,7 +1463,7 @@ class PickerActivity : Activity() {
                 textSize = 11f
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                setTextColor(Color.parseColor("#E7ECFF"))
+                setTextColor(Color.parseColor("#111827"))
                 setPadding(2, 12, 2, 0)
             })
             row?.addView(cell)
