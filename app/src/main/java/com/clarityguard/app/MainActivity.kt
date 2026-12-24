@@ -681,12 +681,17 @@ class MainActivity : AppCompatActivity() {
         } else {
             "SMS not allowed"
         }
+        val shade = Prefs.shadeBlockCount(this)
+        val attempts = Prefs.blockAttemptsText(this)
         return if (Prefs.dangerLockActive(this)) {
             val left = Prefs.dangerLockEnd(this) - System.currentTimeMillis()
             "Danger Lock: Active, " + formatDangerRemaining(left) +
-                " left, $allowedCount allowed apps, $smsText"
+                " left, $allowedCount allowed apps, $smsText" +
+                ", shade collapses: $shade" +
+                if (attempts.isEmpty()) "" else ", blocked: $attempts"
         } else {
-            "Danger Lock: Off, $allowedCount allowed apps, $smsText"
+            "Danger Lock: Off, $allowedCount allowed apps, $smsText" +
+                ", shade collapses: $shade"
         }
     }
 
@@ -779,10 +784,7 @@ class MainActivity : AppCompatActivity() {
             R.id.switchInAppBrowser, "In-App Browser Block",
             { Prefs.inAppBrowserBlockEnabled(this) }
         ) { Prefs.setInAppBrowserBlockEnabled(this, it) }
-        bindSecuritySwitch(
-            R.id.switchHideInFocus, "Hide in Focus",
-            { Prefs.hideInFocus(this) }
-        ) { Prefs.setHideInFocus(this, it) }
+        // v1.3.6: Hide in Focus removed — icon always visible.
 
         // Device Owner true-hide: extra guards on top of the PIN rule.
         val swDoHide = findViewById<Switch>(R.id.switchDeviceOwnerHide)

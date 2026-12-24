@@ -1285,34 +1285,6 @@
                         android:gravity="center_vertical" android:orientation="horizontal"
                         android:paddingTop="12dp" android:paddingBottom="12dp">
                         <ImageView android:layout_width="46dp" android:layout_height="46dp"
-                            android:background="@drawable/bg_circle_navy" android:contentDescription=""
-                            android:padding="11dp" android:src="@drawable/ic_moon" />
-                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                            android:layout_marginLeft="12dp" android:layout_marginRight="8dp"
-                            android:layout_weight="1" android:orientation="vertical">
-                            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                                android:gravity="center_vertical" android:orientation="horizontal">
-                                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                                    android:text="Hide in Focus" android:textColor="@color/guard_text"
-                                    android:textSize="16sp" android:textStyle="bold" />
-                            </LinearLayout>
-                            <TextView style="@style/GuardHint"
-                                android:layout_width="match_parent" android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp" android:text="Hides the app icon and recents entry during Focus Lock" />
-                        </LinearLayout>
-                        <Switch android:id="@+id/switchHideInFocus" style="@style/GuardSwitch"
-                            android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                    </LinearLayout>
-                    <TextView style="@style/GuardHint"
-                        android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp" android:lineSpacingMultiplier="1.35"
-                        android:text="While Focus Lock runs, the launcher icon stays hidden and this app's Settings page cannot be opened. The icon returns automatically when Focus Lock ends." />
-                    <View android:layout_width="match_parent" android:layout_height="1dp"
-                        android:layout_marginLeft="60dp" android:background="@drawable/bg_divider" />
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:gravity="center_vertical" android:orientation="horizontal"
-                        android:paddingTop="12dp" android:paddingBottom="12dp">
-                        <ImageView android:layout_width="46dp" android:layout_height="46dp"
                             android:background="@drawable/bg_circle_red" android:contentDescription=""
                             android:padding="11dp" android:src="@drawable/ic_shield_lock" />
                         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"

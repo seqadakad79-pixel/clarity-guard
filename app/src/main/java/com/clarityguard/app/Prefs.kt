@@ -317,10 +317,13 @@ object Prefs {
         scheduleWatchdog(ctx)
     }
 
-    // Hide the launcher icon while Focus Lock runs (default on, he asked).
-    fun hideInFocus(ctx: Context): Boolean = prefs(ctx).getBoolean("hide_in_focus", true)
+    // v1.3.6: app icon hiding REMOVED at Sakib's order ("no need to
+    // hide the app — if Danger mode runs well, hiding is unnecessary").
+    // The icon always stays visible; component toggling also caused
+    // ColorOS kill/restart loops, so it is gone entirely.
+    fun hideInFocus(ctx: Context): Boolean = false
     fun setHideInFocus(ctx: Context, v: Boolean) {
-        prefs(ctx).edit().putBoolean("hide_in_focus", v).apply()
+        prefs(ctx).edit().putBoolean("hide_in_focus", false).apply()
         applyLauncherVisibility(ctx)
     }
 
@@ -331,28 +334,24 @@ object Prefs {
      * event, and opening the app by any route.
      */
     fun applyLauncherVisibility(ctx: Context) {
+        // v1.3.6: NEVER hide the icon. The only action left is a one-way
+        // restore: if an older version left the launcher alias disabled,
+        // re-enable it once so the icon is always visible. No disabling,
+        // no toggling, no package-change broadcast loops on ColorOS.
         try {
-            if (mainForeground) return // deferred; MainActivity.onPause retries
-            val hide = hideInFocus(ctx) && (focusActive(ctx) || dangerLockActive(ctx))
             val alias = ComponentName(ctx.packageName, ctx.packageName + ".LauncherAlias")
-            val desired = if (hide) PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                else PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            // CRITICAL (v1.3 regression): only touch the component when the
-            // state actually changes. Calling setComponentEnabledSetting
-            // every few seconds broadcasts package changes and ColorOS
-            // repeatedly killed/restarted the app ("kicked out again and
-            // again") even with DONT_KILL_APP.
             val current = ctx.packageManager.getComponentEnabledSetting(alias)
-            val effectivelyHidden =
-                current == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
-                    current == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
-            if (effectivelyHidden == hide) return
-            ctx.packageManager.setComponentEnabledSetting(
-                alias, desired, PackageManager.DONT_KILL_APP
-            )
-            applyDeviceOwnerState(ctx)
+            if (current == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+                current == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+            ) {
+                ctx.packageManager.setComponentEnabledSetting(
+                    alias,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
         } catch (e: Exception) {
-            // Never let icon toggling crash the guard.
+            // Never let icon handling crash the guard.
         }
     }
 
@@ -386,7 +385,7 @@ object Prefs {
             // Uninstall blocked while protection is on.
             dpm.setUninstallBlocked(admin, ctx.packageName, isProtectionEnabled(ctx))
             // True hide (including Settings list) only with the extra toggle.
-            val hide = deviceOwnerTrueHide(ctx) && hideInFocus(ctx) && focusActive(ctx)
+            val hide = deviceOwnerTrueHide(ctx) && focusActive(ctx)
             dpm.setApplicationHidden(admin, ctx.packageName, hide)
             // Guest / multiple-user block (device owner only).
             try {
