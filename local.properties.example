@@ -1,0 +1,3 @@
+# Copy this file to local.properties and set your Android SDK path, e.g.:
+# sdk.dir=/home/you/Android/Sdk
+# Android Studio creates local.properties automatically. CI does not need it.
