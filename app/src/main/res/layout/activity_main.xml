@@ -441,6 +441,12 @@
                     <Button android:id="@+id/btnTestLock" android:tag="primary" style="@style/GuardPrimaryButton"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="8dp" android:text="Test Lock: block next app I open" />
+                    <Button android:id="@+id/btnSetHomeApp" android:tag="soft" style="@style/GuardSoftButton"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:text="Set Clarity Guard as Home app" />
+                    <Button android:id="@+id/btnHomeFavorites" android:tag="soft" style="@style/GuardSoftButton"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" android:text="Choose Home favorite apps" />
                 </LinearLayout>
                 <TextView android:tag="section" style="@style/GuardSectionTitle"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"

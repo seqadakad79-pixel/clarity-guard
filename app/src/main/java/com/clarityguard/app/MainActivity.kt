@@ -233,6 +233,12 @@ class MainActivity : AppCompatActivity() {
             openAccessibilitySettings()
         }
         findViewById<Button>(R.id.btnTestBlock).setOnClickListener { openTestBlock() }
+        findViewById<Button>(R.id.btnSetHomeApp).setOnClickListener { openHomeAppSettings() }
+        findViewById<Button>(R.id.btnHomeFavorites).setOnClickListener {
+            val i = Intent(this, AppPickerActivity::class.java)
+            i.putExtra("mode", "launcher")
+            startActivity(i)
+        }
         findViewById<Button>(R.id.btnTestLock).setOnClickListener {
             if (!accessibilityOn()) {
                 toast("Accessibility is OFF. Turn it on first, then Test Lock.")
@@ -313,6 +319,45 @@ class MainActivity : AppCompatActivity() {
                 toast("Checklist dismissed. You can reopen it in Settings.")
             }
             refresh()
+        }
+    }
+
+    private fun isDefaultHomeApp(): Boolean = try {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolved = packageManager.resolveActivity(
+            intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
+        )
+        resolved?.activityInfo?.packageName == packageName
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun openHomeAppSettings() {
+        Prefs.grantSetupGrace(this)
+        toast(
+            "Choose Clarity Guard Home. ColorOS: Settings, App management, " +
+                "Default apps, Home app, Clarity Guard."
+        )
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val rm = getSystemService(android.app.role.RoleManager::class.java)
+                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME) &&
+                    !rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)
+                ) {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(
+                        rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), 4711
+                    )
+                    return
+                }
+            }
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (ignored: Exception) {
+                toast("Open Settings, App management, Default apps, Home app.")
+            }
         }
     }
 
@@ -1500,6 +1545,7 @@ class MainActivity : AppCompatActivity() {
                     (Prefs.lastEventPkg(this@MainActivity).ifEmpty { "none yet" }) +
                     if (Prefs.lastEventAt(this@MainActivity) > 0) " (" + evAgeSec + "s ago)" else ""
             )
+            appendLine("Home app: " + if (isDefaultHomeApp()) "Clarity Guard Home is default" else "ColorOS/other launcher is default")
             appendLine("Blocked apps: " + blocked.size + " | Schedule apps: " + Prefs.schedulePackages(this@MainActivity).size)
             val testResult = Prefs.testLockResult(this@MainActivity)
             if (testResult.isNotEmpty()) appendLine("Test Lock: " + testResult)

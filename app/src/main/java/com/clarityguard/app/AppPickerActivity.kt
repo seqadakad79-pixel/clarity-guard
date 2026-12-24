@@ -46,10 +46,12 @@ class AppPickerActivity : AppCompatActivity() {
     private var query: String = ""
     private var scheduleMode: Boolean = false
     private var dangerMode: Boolean = false
+    private var launcherMode: Boolean = false
     private var showSystem: Boolean = false
     private val iconCache = HashMap<String, Drawable?>()
 
     private fun currentSet(): MutableSet<String> = when {
+        launcherMode -> Prefs.launcherFavorites(this)
         dangerMode -> Prefs.dangerWhitelist(this)
         scheduleMode -> Prefs.schedulePackages(this)
         else -> Prefs.blockedPackages(this)
@@ -57,6 +59,7 @@ class AppPickerActivity : AppCompatActivity() {
 
     private fun saveSet(set: Set<String>) {
         when {
+            launcherMode -> Prefs.setLauncherFavorites(this, set)
             dangerMode -> Prefs.setDangerWhitelist(this, set)
             scheduleMode -> Prefs.setSchedulePackages(this, set)
             else -> Prefs.setBlockedPackages(this, set)
@@ -71,7 +74,9 @@ class AppPickerActivity : AppCompatActivity() {
 
         scheduleMode = intent.getStringExtra("mode") == "schedule"
         dangerMode = intent.getStringExtra("mode") == "danger"
+        launcherMode = intent.getStringExtra("mode") == "launcher"
         val headerTitle = when {
+            launcherMode -> "Select Home Favorites"
             dangerMode -> "Select Allowed Apps"
             scheduleMode -> "Choose schedule apps"
             else -> "Choose apps to block"
@@ -152,6 +157,7 @@ class AppPickerActivity : AppCompatActivity() {
     private fun updateCount() {
         val selectedCount = allApps.count { it.blocked }
         tvCount.text = when {
+            launcherMode -> "${allApps.size} apps - $selectedCount favorites"
             dangerMode -> "${allApps.size} apps - $selectedCount allowed"
             scheduleMode -> "${allApps.size} apps - $selectedCount selected"
             else -> "${allApps.size} apps - $selectedCount blocked"

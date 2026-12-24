@@ -13,8 +13,8 @@ android {
         applicationId = "com.clarityguard.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.3.3"
+        versionCode = 9
+        versionName = "1.3.4"
     }
 
     buildTypes {

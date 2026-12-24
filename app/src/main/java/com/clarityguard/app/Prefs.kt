@@ -752,6 +752,11 @@ object Prefs {
     fun lastBlockAttempt(ctx: Context): String =
         prefs(ctx).getString("diag_block_attempt", "") ?: ""
 
+    fun launcherFavorites(ctx: Context): MutableSet<String> =
+        HashSet(prefs(ctx).getStringSet("launcher_favorites", emptySet()) ?: emptySet())
+    fun setLauncherFavorites(ctx: Context, set: Set<String>) =
+        prefs(ctx).edit().putStringSet("launcher_favorites", HashSet(set)).commit()
+
     fun dangerAllowSms(ctx: Context): Boolean =
         prefs(ctx).getBoolean("danger_allow_sms", true)
     fun setDangerAllowSms(ctx: Context, v: Boolean) =

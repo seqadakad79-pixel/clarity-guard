@@ -42,6 +42,23 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- Optional default HOME launcher: replaces the ColorOS home
+             screen only (not the OS). User chooses it in Settings >
+             Default apps > Home app; never forced. -->
+        <activity
+            android:name=".HomeLauncherActivity"
+            android:exported="true"
+            android:label="Clarity Guard Home"
+            android:launchMode="singleTask"
+            android:stateNotNeeded="true"
+            android:theme="@style/Theme.ClarityGuard.Block">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".AppPickerActivity"
             android:exported="false"
