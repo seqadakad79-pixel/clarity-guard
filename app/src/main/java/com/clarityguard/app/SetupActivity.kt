@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private var tab = "home" // home | support | danger | profile
     private var guideIndex = 0
     private var guideDir = 1
+    private var guideBox: LinearLayout? = null
     private var resumedOnce = false
     // v3.2 (Sakib): guide is STATIC - it changes only when the
     // user swipes or taps a dot. No auto-advance timer at all.
@@ -556,6 +557,7 @@ class MainActivity : Activity() {
         }
 
     private fun build() {
+        guideBox = null
         root.removeAllViews()
         renderBottomNav()
         root.addView(header())
