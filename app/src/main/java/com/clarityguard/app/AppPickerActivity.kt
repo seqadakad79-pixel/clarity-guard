@@ -1,7 +1,5 @@
 package com.clarityguard.app
 
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.text.Editable
@@ -33,7 +31,8 @@ class AppPickerActivity : AppCompatActivity() {
     private data class AppItem(
         val label: String,
         val packageName: String,
-        val icon: Drawable?,
+        val isSystem: Boolean,
+        val hasLauncher: Boolean,
         var blocked: Boolean
     )
 
@@ -47,6 +46,8 @@ class AppPickerActivity : AppCompatActivity() {
     private var query: String = ""
     private var scheduleMode: Boolean = false
     private var dangerMode: Boolean = false
+    private var showSystem: Boolean = false
+    private val iconCache = HashMap<String, Drawable?>()
 
     private fun currentSet(): MutableSet<String> = when {
         dangerMode -> Prefs.dangerWhitelist(this)
@@ -96,59 +97,42 @@ class AppPickerActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {}
         })
 
+        val swSystem = findViewById<Switch>(R.id.switchSystemApps)
+        ThemeColors.applySwitch(swSystem, ThemeColors.palette(this))
+        swSystem.setOnCheckedChangeListener { _, checked ->
+            showSystem = checked
+            loadApps()
+        }
+
         loadApps()
     }
 
     private fun loadApps() {
         progress.visibility = View.VISIBLE
+        tvCount.text = "Loading apps on this phone..."
+        val includeSystem = showSystem
         Thread {
-            val pm = packageManager
-            val blocked = currentSet()
-            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val resolved = try {
-                pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+            val items = try {
+                val selected = currentSet()
+                AppListLoader.load(this, includeSystem, selected)
+                    .map { e ->
+                        AppItem(
+                            e.label, e.packageName, e.isSystem, e.hasLauncher,
+                            selected.contains(e.packageName)
+                        )
+                    }
+                    .sortedWith(
+                        compareByDescending<AppItem> { it.blocked }
+                            .thenBy { it.isSystem }
+                            .thenBy { it.label.lowercase() }
+                    )
             } catch (e: Exception) {
+                Prefs.recordError(this, "appPickerLoad", e)
                 emptyList()
             }
-            val byPackage = LinkedHashMap<String, AppItem>()
-            for (info in resolved) {
-                val pkg = info.activityInfo.packageName ?: continue
-                if (pkg == packageName) continue
-                if (byPackage.containsKey(pkg)) continue
-                val label = try {
-                    info.loadLabel(pm).toString()
-                } catch (e: Exception) {
-                    pkg
-                }
-                val icon = try {
-                    info.loadIcon(pm)
-                } catch (e: Exception) {
-                    null
-                }
-                byPackage[pkg] = AppItem(label, pkg, icon, blocked.contains(pkg))
-            }
-            // Any blocked package with no launcher entry still shows, so it can
-            // be unblocked from here.
-            for (pkg in blocked) {
-                if (pkg == packageName || byPackage.containsKey(pkg)) continue
-                val label = try {
-                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                } catch (e: Exception) {
-                    pkg
-                }
-                val icon = try {
-                    pm.getApplicationIcon(pkg)
-                } catch (e: Exception) {
-                    null
-                }
-                byPackage[pkg] = AppItem(label, pkg, icon, true)
-            }
-            val sorted = byPackage.values.sortedWith(
-                compareByDescending<AppItem> { it.blocked }
-                    .thenBy { it.label.lowercase() }
-            )
             runOnUiThread {
-                allApps = sorted
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                allApps = items
                 progress.visibility = View.GONE
                 applyFilter()
             }
@@ -174,6 +158,14 @@ class AppPickerActivity : AppCompatActivity() {
     }
 
     private fun setBlocked(item: AppItem, blocked: Boolean) {
+        if (dangerMode && Prefs.dangerLockActive(this)) {
+            Toast.makeText(
+                this,
+                "Danger Lock is running. No changes and no exit until the timer ends.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         item.blocked = blocked
         val set = currentSet()
         if (blocked) set.add(item.packageName) else set.remove(item.packageName)
@@ -231,9 +223,20 @@ class AppPickerActivity : AppCompatActivity() {
 
             val item = shownApps[position]
             holder.name.text = item.label
-            holder.pkg.text = item.packageName
-            if (item.icon != null) {
-                holder.icon.setImageDrawable(item.icon)
+            holder.pkg.text = item.packageName + when {
+                item.isSystem -> "  -  system app"
+                !item.hasLauncher -> "  -  no launcher icon"
+                else -> ""
+            }
+            val icon = if (iconCache.containsKey(item.packageName)) {
+                iconCache[item.packageName]
+            } else {
+                val loaded = AppListLoader.icon(this@AppPickerActivity, item.packageName)
+                iconCache[item.packageName] = loaded
+                loaded
+            }
+            if (icon != null) {
+                holder.icon.setImageDrawable(icon)
             } else {
                 holder.icon.setImageResource(R.drawable.ic_shield)
             }

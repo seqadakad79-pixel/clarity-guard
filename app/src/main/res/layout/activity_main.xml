@@ -1674,6 +1674,9 @@
                     <Button android:id="@+id/btnTestBlockSettings" android:tag="soft" style="@style/GuardSoftButton"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="12dp" android:text="Preview block screen" />
+                    <Button android:id="@+id/btnResetProtection" android:tag="soft" style="@style/GuardSoftButton"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp" android:text="Reset protection state" />
                 </LinearLayout>
                 <TextView android:tag="section" style="@style/GuardSectionTitle"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"

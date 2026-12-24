@@ -1,7 +1,6 @@
 package com.clarityguard.app
 
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.provider.Settings
@@ -33,7 +32,6 @@ class ScreenTimeActivity : AppCompatActivity() {
     private data class AppItem(
         val label: String,
         val packageName: String,
-        val icon: Drawable?,
         var usedMinutes: Int,
         var limitMinutes: Int?
     )
@@ -44,6 +42,7 @@ class ScreenTimeActivity : AppCompatActivity() {
     private var allApps: List<AppItem> = emptyList()
     private var shownApps: List<AppItem> = emptyList()
     private var query: String = ""
+    private val iconCache = HashMap<String, Drawable?>()
 
     private val presets = listOf(15, 30, 45, 60, 120, 180, 240)
 
@@ -81,40 +80,28 @@ class ScreenTimeActivity : AppCompatActivity() {
             if (UsageStatsHelper.hasUsageAccess(this)) View.GONE else View.VISIBLE
         progress.visibility = View.VISIBLE
         Thread {
-            val pm = packageManager
-            val limits = Prefs.screenLimits(this)
-            val usage = UsageStatsHelper.usageTodayMinutes(this)
-            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val resolved = try {
-                pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+            val items = try {
+                val limits = Prefs.screenLimits(this)
+                val usage = UsageStatsHelper.usageTodayMinutes(this)
+                AppListLoader.load(this, false, limits.keys)
+                    .map { e ->
+                        AppItem(
+                            e.label, e.packageName,
+                            usage[e.packageName] ?: 0, limits[e.packageName]
+                        )
+                    }
+                    .sortedWith(
+                        compareByDescending<AppItem> { it.limitMinutes != null }
+                            .thenByDescending { it.usedMinutes }
+                            .thenBy { it.label.lowercase() }
+                    )
             } catch (e: Exception) {
+                Prefs.recordError(this, "screenTimeLoad", e)
                 emptyList()
             }
-            val byPackage = LinkedHashMap<String, AppItem>()
-            for (info in resolved) {
-                val pkg = info.activityInfo.packageName ?: continue
-                if (pkg == packageName || byPackage.containsKey(pkg)) continue
-                val label = try {
-                    info.loadLabel(pm).toString()
-                } catch (e: Exception) {
-                    pkg
-                }
-                val icon = try {
-                    info.loadIcon(pm)
-                } catch (e: Exception) {
-                    null
-                }
-                byPackage[pkg] = AppItem(
-                    label, pkg, icon, usage[pkg] ?: 0, limits[pkg]
-                )
-            }
-            val sorted = byPackage.values.sortedWith(
-                compareByDescending<AppItem> { it.limitMinutes != null }
-                    .thenByDescending { it.usedMinutes }
-                    .thenBy { it.label.lowercase() }
-            )
             runOnUiThread {
-                allApps = sorted
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                allApps = items
                 progress.visibility = View.GONE
                 applyFilter()
             }
@@ -211,8 +198,15 @@ class ScreenTimeActivity : AppCompatActivity() {
 
             val item = shownApps[position]
             holder.name.text = item.label
-            if (item.icon != null) {
-                holder.icon.setImageDrawable(item.icon)
+            val icon = if (iconCache.containsKey(item.packageName)) {
+                iconCache[item.packageName]
+            } else {
+                val loaded = AppListLoader.icon(this@ScreenTimeActivity, item.packageName)
+                iconCache[item.packageName] = loaded
+                loaded
+            }
+            if (icon != null) {
+                holder.icon.setImageDrawable(icon)
             } else {
                 holder.icon.setImageResource(R.drawable.ic_shield)
             }

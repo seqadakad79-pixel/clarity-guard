@@ -48,6 +48,7 @@ class GuardAccessibilityService : AccessibilityService() {
     private var lastEventRecordAt = 0L
     private var lastPreloadAt = 0L
     private var overlayView: View? = null
+    private var overlayRemoveRunnable: Runnable? = null
     private var dangerEssentialCache: Set<String> = emptySet()
     private var dangerEssentialCacheAt = 0L
     private val handler = Handler(Looper.getMainLooper())
@@ -165,17 +166,20 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private fun handleEvent(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString() ?: return
+        // HARD RULE: never process our own UI. Our screens contain words
+        // like "Adult Website Block" and must never trigger blocking,
+        // HOME actions or component toggles (v1.3 kick-out regression).
+        if (pkg == packageName) return
         val nowMs = System.currentTimeMillis()
-        if (nowMs - lastHeartbeatAt > 5_000L) {
+        if (nowMs - lastHeartbeatAt > 20_000L) {
             lastHeartbeatAt = nowMs
             Prefs.recordHeartbeat(this)
         }
-        if (nowMs - lastVisibilityCheckAt > 5_000L) {
+        if (nowMs - lastVisibilityCheckAt > 30_000L) {
             lastVisibilityCheckAt = nowMs
             Prefs.applyLauncherVisibility(this)
         }
-        val pkg = event.packageName?.toString() ?: return
-        if (pkg == packageName) return
         val isWindowState =
             event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         val isContentChange =
@@ -200,6 +204,7 @@ class GuardAccessibilityService : AccessibilityService() {
         isContentChange: Boolean,
         force: Boolean
     ) {
+        if (pkg == packageName) return
         cachedWindowText = null
         windowTextTried = false
         val nowMs = System.currentTimeMillis()
@@ -416,15 +421,43 @@ class GuardAccessibilityService : AccessibilityService() {
     // Security: App Protection + Guest Mode Block (one shared text scan)
     // ------------------------------------------------------------------
 
-    private fun isSettingsLike(pkg: String): Boolean =
-        pkg == "com.android.settings" ||
-            pkg.contains("settings") ||
-            pkg.startsWith("com.coloros.") ||
-            pkg.startsWith("com.oplus.") ||
+    private var launcherPkgsCache: Set<String>? = null
+
+    private fun launcherPackages(): Set<String> {
+        launcherPkgsCache?.let { return it }
+        val found = HashSet<String>()
+        found.addAll(
+            listOf(
+                "com.coloros.launcher", "com.oppo.launcher",
+                "com.android.launcher", "com.android.launcher3",
+                "com.google.android.apps.nexuslauncher",
+                "com.miui.home", "com.sec.android.app.launcher"
+            )
+        )
+        try {
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            for (ri in packageManager.queryIntentActivities(home, 0)) {
+                ri.activityInfo?.packageName?.let { found.add(it) }
+            }
+        } catch (e: Exception) {
+        }
+        launcherPkgsCache = found
+        return found
+    }
+
+    private fun isLauncher(pkg: String): Boolean = launcherPackages().contains(pkg)
+
+    private fun isSettingsLike(pkg: String): Boolean {
+        if (isLauncher(pkg)) return false
+        return pkg == "com.android.settings" ||
+            pkg == "com.coloros.settings" ||
+            pkg == "com.oplus.settings" ||
+            pkg.endsWith(".settings") ||
             pkg.contains("securitycenter") ||
             pkg.contains("safecenter") ||
             pkg.contains("packageinstaller") ||
             pkg.contains("permissioncontroller")
+    }
 
     /**
      * Returns true if a block was issued. Both checks require strong,
@@ -1000,6 +1033,13 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private fun block(reason: String, pkg: String, message: String) {
+        // Never block ourselves; never HOME-kick the launcher/SystemUI
+        // except for the explicit power/guest/app-protection screens.
+        if (pkg == packageName) return
+        if (reason != "poweroff" && reason != "guest-mode" &&
+            reason != "app-protection" &&
+            (pkg == "com.android.systemui" || isLauncher(pkg))
+        ) return
         val now = System.currentTimeMillis()
         val key = reason + pkg
         if (key == lastBlockedKey && now - lastBlockAt < 1_500L) return
@@ -1051,7 +1091,10 @@ class GuardAccessibilityService : AccessibilityService() {
             )
             wm.addView(view, params)
             overlayView = view
-            handler.postDelayed({ removeOverlay() }, 3_500L)
+            overlayRemoveRunnable?.let { handler.removeCallbacks(it) }
+            val r = Runnable { removeOverlay() }
+            overlayRemoveRunnable = r
+            handler.postDelayed(r, 3_500L)
             true
         } catch (e: Exception) {
             Prefs.recordError(this, "overlay", e)
@@ -1060,6 +1103,8 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private fun removeOverlay() {
+        overlayRemoveRunnable?.let { handler.removeCallbacks(it) }
+        overlayRemoveRunnable = null
         val view = overlayView ?: return
         overlayView = null
         try {

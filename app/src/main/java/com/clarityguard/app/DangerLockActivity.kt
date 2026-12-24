@@ -8,19 +8,15 @@ import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.Button
-import android.widget.EditText
 import android.widget.GridView
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Locale
 
@@ -30,8 +26,8 @@ import java.util.Locale
  * Minimal dark/red screen shown while Danger Lock runs: countdown, the
  * exact slogan, and a grid of ONLY the apps the user selected as allowed
  * (real icons and names). Tapping an app launches it; every other app is
- * blocked by the accessibility service. Leaving early needs the PIN
- * (when one is set); when the timer ends this screen closes by itself.
+ * blocked by the accessibility service. There is NO exit: Danger Lock
+ * runs until the fixed timer ends, then this screen closes by itself.
  * One light pulse animator only, cancelled in onPause, so it stays
  * smooth on low-end phones (Oppo A31).
  */
@@ -48,7 +44,6 @@ class DangerLockActivity : AppCompatActivity() {
     private lateinit var tvAllowedLabel: TextView
     private lateinit var gridApps: GridView
     private lateinit var tvEmpty: TextView
-    private lateinit var btnExit: Button
     private lateinit var btnClose: Button
 
     private var allowedApps: List<AllowedApp> = emptyList()
@@ -80,14 +75,12 @@ class DangerLockActivity : AppCompatActivity() {
         tvAllowedLabel = findViewById(R.id.tvDangerAllowedLabel)
         gridApps = findViewById(R.id.gridDangerApps)
         tvEmpty = findViewById(R.id.tvDangerEmpty)
-        btnExit = findViewById(R.id.btnExitDanger)
         btnClose = findViewById(R.id.btnCloseDanger)
 
         gridApps.adapter = AllowedAdapter()
         gridApps.setOnItemClickListener { _, _, position, _ ->
             allowedApps.getOrNull(position)?.let { launchApp(it) }
         }
-        btnExit.setOnClickListener { exitDangerLock() }
         btnClose.setOnClickListener { finish() }
 
         wasActive = Prefs.dangerLockActive(this)
@@ -121,13 +114,7 @@ class DangerLockActivity : AppCompatActivity() {
     override fun onBackPressed() {
         if (Prefs.dangerLockActive(this)) {
             // Stay here: Back must not slip past Danger Lock.
-            toast(
-                if (Prefs.hasPin(this)) {
-                    "Danger Lock is active. Use Exit with PIN to leave."
-                } else {
-                    "Danger Lock is active. Use the exit button to leave."
-                }
-            )
+            toast("No exit until the timer ends.")
         } else {
             finish()
         }
@@ -145,11 +132,8 @@ class DangerLockActivity : AppCompatActivity() {
             wasActive = true
             tvCountdown.text = formatRemaining(remaining)
             tvState.text =
-                "Danger Lock is active. Only selected apps are allowed."
+                "Danger Lock is active. Only selected apps are allowed.\nNo exit until the timer ends."
             tvAllowedLabel.visibility = View.VISIBLE
-            btnExit.visibility = View.VISIBLE
-            btnExit.text =
-                if (Prefs.hasPin(this)) "Exit with PIN" else "Exit Danger Lock"
             btnClose.visibility = View.GONE
             showAppsOrEmpty()
             return true
@@ -170,7 +154,6 @@ class DangerLockActivity : AppCompatActivity() {
         tvEmpty.text =
             "Danger Lock is off. Start it from the Block tab in Clarity Guard."
         tvEmpty.visibility = View.VISIBLE
-        btnExit.visibility = View.GONE
         btnClose.visibility = View.VISIBLE
         return false
     }
@@ -184,8 +167,8 @@ class DangerLockActivity : AppCompatActivity() {
             gridApps.visibility = View.GONE
             tvEmpty.text =
                 "No apps were selected. Only essentials such as Phone and " +
-                    "the keyboard will work until Danger Lock ends or you " +
-                    "exit with your PIN."
+                    "the keyboard will work until the timer ends. " +
+                    "There is no exit."
             tvEmpty.visibility = View.VISIBLE
         } else {
             gridApps.visibility = View.VISIBLE
@@ -275,58 +258,6 @@ class DangerLockActivity : AppCompatActivity() {
             view.findViewById<TextView>(R.id.tvDangerAppName).text = app.label
             return view
         }
-    }
-
-    // ------------------------------------------------------------------ exit
-
-    private fun exitDangerLock() {
-        if (Prefs.hasPin(this)) {
-            askPin {
-                Prefs.stopDangerLock(this)
-                toast("Danger Lock turned off.")
-                finish()
-            }
-        } else {
-            AlertDialog.Builder(this)
-                .setTitle("Exit Danger Lock?")
-                .setMessage(
-                    "No PIN is set, so Danger Lock can be turned off now. " +
-                        "Set a PIN in Clarity Guard Settings to protect it."
-                )
-                .setPositiveButton("Exit Danger Lock") { _, _ ->
-                    Prefs.stopDangerLock(this)
-                    toast("Danger Lock turned off.")
-                    finish()
-                }
-                .setNegativeButton("Stay", null)
-                .show()
-        }
-    }
-
-    private fun askPin(onOk: () -> Unit) {
-        val input = EditText(this)
-        input.inputType = InputType.TYPE_CLASS_NUMBER or
-            InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        input.hint = "PIN"
-        input.setSingleLine(true)
-        val container = LinearLayout(this)
-        container.orientation = LinearLayout.VERTICAL
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        container.setPadding(pad, pad / 2, pad, 0)
-        container.addView(input)
-        AlertDialog.Builder(this)
-            .setTitle("Exit Danger Lock?")
-            .setMessage("Enter your PIN to turn Danger Lock off early.")
-            .setView(container)
-            .setPositiveButton("Confirm") { _, _ ->
-                if (Prefs.verifyPin(this, input.text.toString())) {
-                    onOk()
-                } else {
-                    toast("Incorrect PIN. Danger Lock is still on.")
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     /** Gentle shield pulse; cancelled in onPause/onDestroy. */

@@ -21,37 +21,48 @@ object Prefs {
      * the first unlock after a restart (Direct Boot). Falls back safely and
      * migrates existing settings from normal storage once.
      */
+    @Volatile
+    private var cachedPrefs: SharedPreferences? = null
+
     fun prefs(ctx: Context): SharedPreferences {
-        return try {
-            val dpCtx = ctx.createDeviceProtectedStorageContext()
-            val dp = dpCtx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
-            if (dp.all.isEmpty()) {
-                try {
-                    val normal = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
-                    if (normal.all.isNotEmpty()) {
-                        val editor = dp.edit()
-                        for ((key, value) in normal.all) {
-                            when (value) {
-                                is Boolean -> editor.putBoolean(key, value)
-                                is Int -> editor.putInt(key, value)
-                                is Long -> editor.putLong(key, value)
-                                is Float -> editor.putFloat(key, value)
-                                is String -> editor.putString(key, value)
-                                is Set<*> -> editor.putStringSet(
-                                    key, value.filterIsInstance<String>().toSet()
-                                )
+        cachedPrefs?.let { return it }
+        synchronized(this) {
+            cachedPrefs?.let { return it }
+            val created = try {
+                val dpCtx = ctx.createDeviceProtectedStorageContext()
+                val dp = dpCtx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+                // One-time migration only. NOTE: dp.all copies the whole map;
+                // doing it on every prefs() call (v1.3) hammered the main
+                // thread on low-end phones and could get the app killed.
+                if (!dp.contains("protection") && dp.all.isEmpty()) {
+                    try {
+                        val normal = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+                        if (normal.all.isNotEmpty()) {
+                            val editor = dp.edit()
+                            for ((key, value) in normal.all) {
+                                when (value) {
+                                    is Boolean -> editor.putBoolean(key, value)
+                                    is Int -> editor.putInt(key, value)
+                                    is Long -> editor.putLong(key, value)
+                                    is Float -> editor.putFloat(key, value)
+                                    is String -> editor.putString(key, value)
+                                    is Set<*> -> editor.putStringSet(
+                                        key, value.filterIsInstance<String>().toSet()
+                                    )
+                                }
                             }
+                            editor.apply()
                         }
-                        editor.apply()
+                    } catch (e: Exception) {
+                        // Credential storage locked (before first unlock).
                     }
-                } catch (e: Exception) {
-                    // Credential storage locked (before first unlock): the
-                    // device-protected copy is the source of truth.
                 }
+                dp
+            } catch (e: Exception) {
+                ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
             }
-            dp
-        } catch (e: Exception) {
-            ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+            cachedPrefs = created
+            return created
         }
     }
 
@@ -103,8 +114,50 @@ object Prefs {
     }
 
     // ---- Diagnostics (written by the accessibility service) ----
-    fun recordHeartbeat(ctx: Context) =
-        prefs(ctx).edit().putLong("diag_heartbeat", System.currentTimeMillis()).apply()
+    fun recordHeartbeat(ctx: Context) {
+        val now = System.currentTimeMillis()
+        if (now - heartbeatAt(ctx) < 20_000L) return
+        prefs(ctx).edit().putLong("diag_heartbeat", now).apply()
+    }
+
+    fun recordCrash(ctx: Context, threadName: String, e: Throwable) {
+        try {
+            val trace = e.stackTrace.take(6)
+                .joinToString(" | ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber }
+            prefs(ctx).edit().putString(
+                "diag_last_crash",
+                threadName + ": " + e.javaClass.simpleName + " " +
+                    (e.message ?: "").take(140) + " @ " + trace
+            ).putLong("diag_last_crash_at", System.currentTimeMillis()).apply()
+        } catch (ignored: Exception) {
+        }
+    }
+
+    fun lastCrashText(ctx: Context): String =
+        prefs(ctx).getString("diag_last_crash", "") ?: ""
+
+    fun lastCrashAt(ctx: Context): Long =
+        prefs(ctx).getLong("diag_last_crash_at", 0L)
+
+    fun recordAppCount(ctx: Context, count: Int) =
+        prefs(ctx).edit().putInt("diag_app_count", count).apply()
+
+    fun lastAppCount(ctx: Context): Int = prefs(ctx).getInt("diag_app_count", 0)
+
+    /**
+     * Recovery: clears active Focus / Danger Lock / Block Now / schedule
+     * states (lists and toggles are kept) and restores the launcher icon.
+     */
+    fun resetProtectionState(ctx: Context) {
+        prefs(ctx).edit()
+            .putLong("focus_end", 0L)
+            // Danger Lock has no exit: reset must never clear an active
+            // Danger Lock before its fixed timer ends.
+            .putLong("manual_block_until", 0L)
+            .putBoolean("schedule", false)
+            .apply()
+        applyLauncherVisibility(ctx)
+    }
 
     fun heartbeatAt(ctx: Context): Long = prefs(ctx).getLong("diag_heartbeat", 0L)
 
@@ -237,16 +290,25 @@ object Prefs {
      * event, and opening the app by any route.
      */
     fun applyLauncherVisibility(ctx: Context) {
-        applyDeviceOwnerState(ctx)
         try {
             val hide = hideInFocus(ctx) && (focusActive(ctx) || dangerLockActive(ctx))
             val alias = ComponentName(ctx.packageName, ctx.packageName + ".LauncherAlias")
+            val desired = if (hide) PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                else PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            // CRITICAL (v1.3 regression): only touch the component when the
+            // state actually changes. Calling setComponentEnabledSetting
+            // every few seconds broadcasts package changes and ColorOS
+            // repeatedly killed/restarted the app ("kicked out again and
+            // again") even with DONT_KILL_APP.
+            val current = ctx.packageManager.getComponentEnabledSetting(alias)
+            val effectivelyHidden =
+                current == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+                    current == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+            if (effectivelyHidden == hide) return
             ctx.packageManager.setComponentEnabledSetting(
-                alias,
-                if (hide) PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP
+                alias, desired, PackageManager.DONT_KILL_APP
             )
+            applyDeviceOwnerState(ctx)
         } catch (e: Exception) {
             // Never let icon toggling crash the guard.
         }
@@ -620,10 +682,6 @@ object Prefs {
             .apply()
         applyLauncherVisibility(ctx)
         scheduleWatchdog(ctx)
-    }
-    fun stopDangerLock(ctx: Context) {
-        prefs(ctx).edit().putLong("danger_end", 0L).apply()
-        applyLauncherVisibility(ctx)
     }
     fun dangerWhitelist(ctx: Context): MutableSet<String> =
         HashSet(prefs(ctx).getStringSet("danger_whitelist", emptySet()) ?: emptySet())

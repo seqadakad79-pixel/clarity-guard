@@ -82,15 +82,25 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         currentTab = savedInstanceState?.getInt("tab", 0) ?: 0
 
-        setupTabs()
-        setupHome()
-        setupBlockTab()
-        setupSecurityTab()
-        setupSettingsTab()
-        buildWatchApps()
-        buildPopularApps()
+        // Each setup step is isolated: one failing section must never
+        // crash-loop the whole app (v1.3 kick-out regression).
+        for (step in listOf<() -> Unit>(
+            { setupTabs() }, { setupHome() }, { setupBlockTab() },
+            { setupSecurityTab() }, { setupSettingsTab() },
+            { buildWatchApps() }, { buildPopularApps() }
+        )) {
+            try {
+                step()
+            } catch (e: Exception) {
+                Prefs.recordError(this, "mainSetup", e)
+            }
+        }
 
-        ThemeColors.applyAccent(this)
+        try {
+            ThemeColors.applyAccent(this)
+        } catch (e: Exception) {
+            Prefs.recordError(this, "themeAccent", e)
+        }
         findViewById<ProgressBar>(R.id.progressSetup).progressTintList =
             ColorStateList.valueOf(ThemeColors.palette(this).primary)
         applyThemeSwatches()
@@ -108,10 +118,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        Prefs.applyLauncherVisibility(this)
-        buildPopularApps()
-        refresh()
-        startHeroPulse()
+        try {
+            Prefs.applyLauncherVisibility(this)
+            buildPopularApps()
+            refresh()
+            startHeroPulse()
+        } catch (e: Exception) {
+            Prefs.recordError(this, "mainResume", e)
+        }
     }
 
     override fun onPause() {
@@ -406,17 +420,13 @@ class MainActivity : AppCompatActivity() {
     /**
      * Danger Lock card (Block tab): pick allowed apps, choose a duration
      * (30 min to 24 hours), allow SMS or not, then start. Starting needs
-     * the PIN when one is set; changing the allowed apps or SMS setting
-     * while Danger Lock is running also needs the PIN.
+     * the PIN when one is set. There is NO exit and no changes while it
+     * runs: it ends only when the fixed timer ends.
      */
     private fun setupDangerLock() {
         findViewById<Button>(R.id.btnDangerSelectApps).setOnClickListener {
-            if (Prefs.dangerLockActive(this) && Prefs.hasPin(this)) {
-                showPinDialog(
-                    "Change allowed apps?",
-                    "Danger Lock is running. Enter your PIN to change " +
-                        "which apps are allowed."
-                ) { openDangerPicker() }
+            if (Prefs.dangerLockActive(this)) {
+                toast("Danger Lock is running. No changes and no exit until the timer ends.")
             } else {
                 openDangerPicker()
             }
@@ -439,16 +449,9 @@ class MainActivity : AppCompatActivity() {
         switchBindings.add(swSms to { Prefs.dangerAllowSms(this) })
         swSms.setOnCheckedChangeListener { _, checked ->
             if (suppressListeners) return@setOnCheckedChangeListener
-            if (Prefs.dangerLockActive(this) && Prefs.hasPin(this)) {
+            if (Prefs.dangerLockActive(this)) {
                 setSwitch(swSms, !checked)
-                showPinDialog(
-                    "Change Allow SMS?",
-                    "Danger Lock is running. Enter your PIN to change " +
-                        "whether SMS is allowed."
-                ) {
-                    Prefs.setDangerAllowSms(this, checked)
-                    refresh()
-                }
+                toast("Danger Lock is running. No changes and no exit until the timer ends.")
             } else {
                 Prefs.setDangerAllowSms(this, checked)
                 refresh()
@@ -470,6 +473,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startDangerLockFlow() {
+        if (Prefs.dangerLockActive(this)) {
+            toast("Danger Lock is already running. No exit until the timer ends.")
+            return
+        }
         val entered = findViewById<EditText>(R.id.etDangerMinutes)
             .text.toString().toLongOrNull()
         if (entered == null || entered <= 0L) {
@@ -486,20 +493,12 @@ class MainActivity : AppCompatActivity() {
                 "SMS is not allowed."
             }
             val pinText = if (Prefs.hasPin(this)) {
-                "Your PIN is required to start, and to exit early with " +
-                    "Exit with PIN. If you forget your PIN, you must wait " +
-                    "until the timer ends."
+                "Your PIN is required to start. There is NO exit: " +
+                    "Danger Lock runs until the timer ends."
             } else {
-                "No PIN is set, so Danger Lock can be exited early " +
-                    "without a PIN. Set a PIN in the Settings tab to " +
-                    "protect it. With a PIN set, forgetting it means " +
-                    "waiting until the timer ends."
-            }
-            val restartText = if (Prefs.dangerLockActive(this)) {
-                "Danger Lock is already running. Starting again " +
-                    "restarts the timer.\n\n"
-            } else {
-                ""
+                "There is NO exit: Danger Lock runs until the timer " +
+                    "ends. A PIN is not required to start because no " +
+                    "PIN is set."
             }
             val cappedText = if (entered > minutes) {
                 " (capped at the 24 hour maximum)"
@@ -508,7 +507,7 @@ class MainActivity : AppCompatActivity() {
             }
             dangerConfirm(
                 "Start Danger Lock?",
-                restartText +
+                "No exit until the timer ends.\n\n" +
                     "Danger Lock will run for " +
                     formatDangerDuration(minutes) + cappedText + ". " +
                     "Only $allowedCount selected app(s) plus essentials " +
@@ -534,7 +533,7 @@ class MainActivity : AppCompatActivity() {
                 "No allowed apps selected",
                 "You have not selected any allowed apps. Only essentials " +
                     "such as Phone and the keyboard will work; every " +
-                    "other app will be blocked.\n\nContinue anyway?",
+                    "other app will be blocked.\n\nNo exit until the timer ends. Continue anyway?",
                 "Continue"
             ) { summary() }
         } else {
@@ -940,6 +939,35 @@ class MainActivity : AppCompatActivity() {
             refresh()
         }
         findViewById<Button>(R.id.btnTestBlockSettings).setOnClickListener { openTestBlock() }
+        findViewById<Button>(R.id.btnResetProtection).setOnClickListener {
+            val reset = {
+                Prefs.resetProtectionState(this)
+                toast(
+                    if (Prefs.dangerLockActive(this)) {
+                        "Protection state reset. Danger Lock keeps running: no exit until the timer ends."
+                    } else {
+                        "Protection state reset. Focus and Schedule are off."
+                    }
+                )
+                refresh()
+            }
+            if (Prefs.hasPin(this)) {
+                showPinDialog(
+                    "Reset protection state?",
+                    "Enter your PIN. Focus Lock, Block Now and Schedule " +
+                        "will turn off. Danger Lock is NOT reset: it has " +
+                        "no exit and runs until its timer ends. Your app " +
+                        "lists stay saved."
+                ) { reset() }
+            } else {
+                confirmDialog(
+                    "Reset protection state?",
+                    "Focus Lock, Block Now and Schedule will turn off. " +
+                        "Danger Lock is NOT reset: it has no exit and runs " +
+                        "until its timer ends. Your app lists stay saved."
+                ) { reset() }
+            }
+        }
 
         val etPin = findViewById<EditText>(R.id.etPin)
         findViewById<Button>(R.id.btnSetPin).setOnClickListener {
@@ -1298,6 +1326,14 @@ class MainActivity : AppCompatActivity() {
     // -------------------------------------------------------------- refresh
 
     private fun refresh() {
+        try {
+            refreshInternal()
+        } catch (e: Exception) {
+            Prefs.recordError(this, "mainRefresh", e)
+        }
+    }
+
+    private fun refreshInternal() {
         val blocked = Prefs.blockedPackages(this)
         val protection = Prefs.isProtectionEnabled(this)
         val accOn = accessibilityOn()
@@ -1446,7 +1482,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvDangerStatus).text = if (dangerActive) {
             val left = Prefs.dangerLockEnd(this) - System.currentTimeMillis()
             "Danger Lock is active: " + formatDangerRemaining(left) +
-                " left. Only selected apps are allowed."
+                " left. Only selected apps are allowed. " +
+                "No exit until the timer ends."
         } else {
             "Danger Lock is off. Choose allowed apps and a duration, then start."
         }
@@ -1465,8 +1502,19 @@ class MainActivity : AppCompatActivity() {
         )
         findViewById<Button>(R.id.btnOpenDangerLock).visibility =
             if (dangerActive) View.VISIBLE else View.GONE
-        findViewById<Button>(R.id.btnStartDangerLock).text =
-            if (dangerActive) "Restart Danger Lock" else "Start Danger Lock"
+        val btnStartDanger = findViewById<Button>(R.id.btnStartDangerLock)
+        btnStartDanger.text =
+            if (dangerActive) "Danger Lock Running - No Exit" else "Start Danger Lock"
+        btnStartDanger.isEnabled = !dangerActive
+        findViewById<Button>(R.id.btnDangerSelectApps).isEnabled = !dangerActive
+        findViewById<EditText>(R.id.etDangerMinutes).isEnabled = !dangerActive
+        findViewById<Switch>(R.id.switchDangerAllowSms).isEnabled = !dangerActive
+        for (presetId in listOf(
+            R.id.btnDangerPreset30, R.id.btnDangerPreset60,
+            R.id.btnDangerPreset120, R.id.btnDangerPreset240
+        )) {
+            findViewById<Button>(presetId).isEnabled = !dangerActive
+        }
 
         // Security tab.
         val domainCount = NumberFormat.getNumberInstance(Locale.US)
@@ -1525,6 +1573,14 @@ class MainActivity : AppCompatActivity() {
             }
             appendLine("Last block: " + if (lastBlock.isEmpty()) "none yet" else lastBlock)
             if (lastError.isNotEmpty()) appendLine("Last error: $lastError")
+            val lastCrash = Prefs.lastCrashText(this@MainActivity)
+            if (lastCrash.isNotEmpty()) {
+                appendLine(
+                    "Last crash: $lastCrash (" +
+                        ageText(Prefs.lastCrashAt(this@MainActivity)) + ")"
+                )
+            }
+            appendLine("Apps found on this phone: " + Prefs.lastAppCount(this@MainActivity))
             appendLine(
                 "Adult domain list: $domainCount domains, " +
                     if (DomainBlocklist.isLoaded()) "loaded" else "still loading"

@@ -55,7 +55,7 @@
         <TextView android:id="@+id/tvDangerState"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center" android:lineSpacingMultiplier="1.35"
-            android:text="Danger Lock is active. Only selected apps are allowed."
+            android:text="Danger Lock is active. Only selected apps are allowed. No exit until the timer ends."
             android:textColor="#F3D9DC" android:textSize="15sp" />
 
         <TextView android:id="@+id/tvDangerAllowedLabel"
@@ -76,7 +76,7 @@
             android:layout_marginTop="10dp" android:layout_weight="1"
             android:gravity="center" android:lineSpacingMultiplier="1.4"
             android:paddingLeft="16dp" android:paddingRight="16dp"
-            android:text="No apps were selected. Only essentials such as Phone and the keyboard will work until Danger Lock ends or you exit with your PIN."
+            android:text="No apps were selected. Only essentials such as Phone and the keyboard will work until the timer ends. There is no exit."
             android:textColor="#F3D9DC" android:textSize="15sp"
             android:visibility="gone" />
 
@@ -86,9 +86,6 @@
             android:text="Phone, keyboard and other essentials always work."
             android:textColor="#C9A7AB" android:textSize="13sp" />
 
-        <Button android:id="@+id/btnExitDanger" style="@style/GuardRedButton"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="14dp" android:text="Exit with PIN" />
 
         <Button android:id="@+id/btnCloseDanger" style="@style/GuardSoftButton"
             android:layout_width="match_parent" android:layout_height="wrap_content"
