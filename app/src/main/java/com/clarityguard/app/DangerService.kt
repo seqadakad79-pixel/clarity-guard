@@ -498,7 +498,7 @@ class DangerService : AccessibilityService() {
         }
         try {
             val view = TextView(this).apply {
-                text = "Clarity Guard\n\nDanger Lock is active - only " +
+                text = "Danger Guard\n\nDanger Lock is active - only " +
                     "selected apps are allowed.\n\nStay Focus Your Goal"
                 setTextColor(Color.WHITE)
                 textSize = 20f

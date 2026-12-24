@@ -33,7 +33,7 @@
             android:name=".HomeActivity"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:label="Clarity Guard Home"
+            android:label="Danger Guard Home"
             android:launchMode="singleTask"
             android:theme="@style/Theme.ClarityGuard.Danger">
             <intent-filter>
@@ -67,7 +67,7 @@
         <service
             android:name=".NotifService"
             android:exported="true"
-            android:label="Clarity Guard notifications"
+            android:label="Danger Guard notifications"
             android:permission=
                 "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

@@ -1,4 +1,4 @@
-# Clarity Guard — মুক্তির সঙ্গী
+# Danger Guard — মুক্তির সঙ্গী
 
 Distraction blocker Android app: app blocker, smart scheduling, keyword/domain
 blocker, reels/shorts blocker (Facebook / Instagram / YouTube / TikTok /
@@ -17,14 +17,14 @@ power-off block, weekly report.
 - **Weekly Report** — গত ৭ দিনে কতবার ব্লক হয়েছে
 
 ## Permissions setup (app খুলে পরপর চালু করো)
-1. **Accessibility Service** — Settings → Accessibility → Clarity Guard Protection → ON
+1. **Accessibility Service** — Settings → Accessibility → Danger Guard Protection → ON
    (এটা ছাড়া কোনো ব্লক কাজ করবে না)
 2. **Display over other apps** — block screen দেখানোর জন্য
 3. **Device Admin** — PIN ছাড়া uninstall আটকাতে
 4. **Battery optimization exemption** — background-এ protection যেন বন্ধ না হয়
 
 ## GitHub Actions দিয়ে APK build
-- এই repo-তে push করলেই (বা Actions tab → "Build Clarity Guard APK" →
+- এই repo-তে push করলেই (বা Actions tab → "Build Danger Guard APK" →
   "Run workflow") GitHub নিজে APK build করবে।
 - Build শেষ হলে Actions run-এর নিচে **Artifacts** থেকে
   `clarity-guard-debug-apk` download করে phone-এ install করো।

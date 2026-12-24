@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Clarity Guard</string>
-    <string name="accessibility_service_label">Clarity Guard Danger Lock</string>
+    <string name="app_name">Danger Guard</string>
+    <string name="accessibility_service_label">Danger Guard</string>
     <string name="accessibility_service_description">Enforces Danger Lock: only the apps you selected can run until the timer ends.</string>
-    <string name="device_admin_description">Protects Clarity Guard from being uninstalled during Danger Lock.</string>
+    <string name="device_admin_description">Protects Danger Guard from being uninstalled during Danger Lock.</string>
 </resources>

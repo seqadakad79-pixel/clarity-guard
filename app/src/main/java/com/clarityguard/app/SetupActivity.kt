@@ -220,7 +220,7 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.ic_launcher_foreground)
             layoutParams = LinearLayout.LayoutParams(150, 150)
         })
-        header.addView(label("Clarity Guard", 30f, bold = true).apply {
+        header.addView(label("Danger Guard", 30f, bold = true).apply {
             setPadding(24, 0, 0, 0)
         })
         root.addView(header)
@@ -261,7 +261,7 @@ class MainActivity : Activity() {
                         )
                         .putExtra(
                             DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                            "Protects Clarity Guard during Danger Lock."
+                            "Protects Danger Guard during Danger Lock."
                         )
                 )
             } catch (e: Exception) {
@@ -367,7 +367,7 @@ class MainActivity : Activity() {
             try {
                 startActivity(Intent(
                     "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-                toast("Allow Clarity Guard to show notifications " +
+                toast("Allow Danger Guard to show notifications " +
                     "on the Danger screen. Calls/SMS always come through.")
             } catch (e: Exception) {
                 toast("Settings > Notifications > Notification access")
@@ -448,7 +448,7 @@ class MainActivity : Activity() {
                 "the timer ends."
         } else ""
         val strongWarn = if (!Util.isDefaultHome(this)) {
-            "\n\nSTRONGLY RECOMMENDED: set Clarity Guard as Home app. " +
+            "\n\nSTRONGLY RECOMMENDED: set Danger Guard as Home app. " +
                 "Without it Android can briefly flash the old home " +
                 "screen (Danger pulls you back, but the flash remains)."
         } else ""
