@@ -226,8 +226,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
         }
         for ((text, mins) in listOf(
-            "30m" to 30L, "1h" to 60L, "1d" to 1440L,
-            "Unlimited" to -1L
+            "1m" to 1L, "30m" to 30L, "1h" to 60L, "24h" to 1440L
         )) {
             presets.addView(Button(this).apply {
                 this.text = text
@@ -254,7 +253,7 @@ class MainActivity : AppCompatActivity() {
         }
         danger.addView(presets)
         val etMinutes = EditText(this).apply {
-            hint = "Or type minutes - no limit (1440 = 1 day, 10080 = 1 week)"
+            hint = "Or type minutes - max 1440 (24 hours)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(durationMinutes.toString())
         }
@@ -277,13 +276,13 @@ class MainActivity : AppCompatActivity() {
             if (Prefs.hasPin(this)) "Change PIN" else "Set PIN"
         ) { pinDialog(setNew = true) })
         danger.addView(button("Start Danger Lock", primary = true) {
-            if (durationMinutes == -1L) {
-                startFlow(-1L) // Unlimited
-            } else {
-                val mins = etMinutes.text.toString().toLongOrNull()
-                    ?: durationMinutes
-                startFlow(mins.coerceAtLeast(1L))
+            val mins = etMinutes.text.toString().toLongOrNull()
+                ?: durationMinutes
+            if (mins > 1440L) {
+                toast("Maximum is 1440 minutes (24 hours).")
+                etMinutes.setText("1440")
             }
+            startFlow(mins.coerceIn(1L, 1440L))
         })
         root.addView(danger)
         root.addView(label(
@@ -320,27 +319,12 @@ class MainActivity : AppCompatActivity() {
             (if (last.isEmpty()) "" else ", last blocked: $last") +
             ", escape attempts blocked: " + Prefs.escapeCount(this) +
             (if (Prefs.lastError(this).isEmpty()) ""
-             else "\nLast error: " + Prefs.lastError(this))
+             else "\nLast error: " + Prefs.lastError(this)) +
+            (if (Prefs.trail(this).isEmpty()) ""
+             else "\nForeground trail:\n" + Prefs.trail(this))
     }
 
     private fun startFlow(minutes: Long) {
-        // Unlimited safety: PIN must exist BEFORE start, because the
-        // PIN is the only exit. No PIN = start is blocked.
-        if (minutes == -1L && !Prefs.hasPin(this)) {
-            AlertDialog.Builder(this)
-                .setTitle("Set a PIN first")
-                .setMessage(
-                    "Unlimited Danger Lock has no timer. Your PIN is " +
-                        "the ONLY exit, so a PIN must be set before " +
-                        "starting."
-                )
-                .setPositiveButton("Set PIN") { _, _ ->
-                    pinDialog(setNew = true)
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-            return
-        }
         if (!Util.accessibilityEnabled(this)) {
             toast("Turn on the Accessibility service first.")
             openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
@@ -360,22 +344,14 @@ class MainActivity : AppCompatActivity() {
         val builder = AlertDialog.Builder(this)
             .setTitle("Start Danger Lock?")
             .setMessage(
-                (if (minutes == -1L) {
-                    "Danger Lock will run UNLIMITED - no timer. Only " +
-                        Prefs.whitelist(this).size + " selected app(s) " +
-                        "plus Phone, emergency and keyboard will work.\n\n" +
-                        "Your PIN is the ONLY exit. If you forget the " +
-                        "PIN you will be stuck until factory reset or " +
-                        "safe mode. Write it down somewhere safe."
-                } else {
-                    "Danger Lock will run for $minutes minute(s), " +
+                ("Danger Lock will run for $minutes minute(s), " +
                         "ending " + Util.endsAtFull(
                             System.currentTimeMillis() + minutes * 60_000L
                         ) + ". Only " + Prefs.whitelist(this).size +
                         " selected app(s) plus Phone, emergency and " +
                         "keyboard will work.\n\n" +
                         "There is NO exit until the timer ends."
-                }) + batteryWarn + strongWarn
+                ) + batteryWarn + strongWarn
             )
             .setPositiveButton("Start Danger Lock") { _, _ ->
                 if (Prefs.hasPin(this)) {
@@ -707,16 +683,12 @@ class WarningActivity : AppCompatActivity() {
         }
         root.addView(tvCount)
         val allowed = Prefs.whitelist(this).size
-        val durationLine = if (minutes == -1L) {
-            "Duration: UNLIMITED\nExit: PIN only. Forget the PIN = " +
-                "stuck until factory reset or safe mode."
-        } else {
+        val durationLine =
             "Duration: $minutes minute(s)\nEnds: " +
                 Util.endsAtFull(
                     System.currentTimeMillis() + 10_000L +
                         minutes * 60_000L
                 ) + "\nNo exit until the timer ends."
-        }
         root.addView(t(
             "Allowed: $allowed app(s) + Phone, emergency, keyboard\n" +
                 durationLine, 16f,
@@ -743,8 +715,7 @@ class WarningActivity : AppCompatActivity() {
 
     private fun engage() {
         if (cancelled) return
-        if (minutes == -1L) Prefs.startDangerUnlimited(this)
-        else Prefs.startDanger(this, minutes)
+        Prefs.startDanger(this, minutes.coerceIn(1L, 1440L))
         startActivity(Intent(this, DangerHomeActivity::class.java))
         finish()
     }

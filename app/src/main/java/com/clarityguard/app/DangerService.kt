@@ -58,6 +58,8 @@ class DangerService : AccessibilityService() {
     private var pendingRelaunch: Runnable? = null
     private var verifyRunnable: Runnable? = null
     private var overlay: View? = null
+    private var returnBtn: View? = null
+    private var returnParams: WindowManager.LayoutParams? = null
     private var lastKillAt = 0L
     private var essentialsCache: Set<String> = emptySet()
     private var essentialsCacheAt = 0L
@@ -75,12 +77,20 @@ class DangerService : AccessibilityService() {
                     killBackgroundSweep()
                     val root = rootInActiveWindow
                     val pkg = root?.packageName?.toString() ?: ""
-                    if (pkg == packageName) removeOverlay()
+                    if (pkg == packageName) removeReturnButton()
+                    if (pkg == packageName ||
+                        Prefs.launchGracePkg(this@DangerService)
+                            .isNotEmpty()) removeOverlay()
                     if (pkg.isNotEmpty() && pkg != packageName) {
                         evaluate(pkg, root?.className?.toString() ?: "")
                     }
                 } else if (wasActive) {
+                    // Danger ended: session containment cleanup -
+                    // allowed-app tasks cleared, overlays gone, main
+                    // system untouched (no settings were changed).
                     removeOverlay()
+                    removeReturnButton()
+                    clearAllowedTasks()
                 }
                 wasActive = active
                 val now = System.currentTimeMillis()
@@ -121,6 +131,7 @@ class DangerService : AccessibilityService() {
         screenReceiver = null
         handler.removeCallbacks(watchdog)
         removeOverlay()
+        removeReturnButton()
         super.onDestroy()
     }
 
@@ -130,13 +141,26 @@ class DangerService : AccessibilityService() {
             val pkg = event.packageName?.toString() ?: return
             if (pkg == packageName) {
                 removeOverlay()
+                removeReturnButton()
                 return
             }
             if (!Prefs.dangerActive(this)) return
             val type = event.eventType
-            if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-                type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-            ) return
+            if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                // v2.2 root cause: content-change events from SystemUI
+                // (status-bar/notification classes like "expandable")
+                // were treated as shade-open and fired GLOBAL_ACTION_BACK
+                // over the allowed app, bouncing MX Player to Danger.
+                // Content changes NEVER block now; only retry the
+                // data-panel auto-click.
+                if (Prefs.panelGraceActive(this) &&
+                    Prefs.dataIntentActive(this) &&
+                    isPanelWindow(pkg,
+                        (event.className?.toString() ?: "").lowercase())
+                ) autoClickDataSwitch()
+                return
+            }
+            if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
             evaluate(pkg, event.className?.toString() ?: "")
         } catch (e: Exception) {
             Prefs.recordError(this, "event", e)
@@ -159,7 +183,10 @@ class DangerService : AccessibilityService() {
                         Intent.ACTION_SCREEN_ON,
                         Intent.ACTION_USER_PRESENT ->
                             launchDanger("wake", "")
-                        Intent.ACTION_SCREEN_OFF -> removeOverlay()
+                        Intent.ACTION_SCREEN_OFF -> {
+                            removeOverlay()
+                            removeReturnButton()
+                        }
                     }
                 } catch (e: Exception) {
                     Prefs.recordError(ctx, "screenReceiver", e)
@@ -181,7 +208,6 @@ class DangerService : AccessibilityService() {
     /** Warning 1 minute before timed Danger ends. */
     private fun warnBeforeEnd() {
         try {
-            if (Prefs.dangerUnlimited(this)) return
             val end = Prefs.dangerEnd(this)
             val remaining = end - System.currentTimeMillis()
             if (remaining in 1..65_000L &&
@@ -246,26 +272,95 @@ class DangerService : AccessibilityService() {
             performGlobalAction(GLOBAL_ACTION_BACK)
             return
         }
-        // Status/navigation bars and lock screen are not escapes.
-        if (isSystemUi(pkg) && (cls.contains("statusbar") ||
-                cls.contains("navigationbar") || cls.contains("keyguard"))
-        ) return
-
-        val allowed = Prefs.whitelist(this).contains(pkg) ||
-            essentials().contains(pkg)
-        if (allowed && !isLauncher(pkg) && !isSettings(pkg) &&
-            !isRecents(pkg, cls)
+        // Transient windows NEVER block and NEVER get BACK: system
+        // dialogs/toasts ("android"), status/nav bars, lock screen,
+        // keyboards. These appear over allowed apps constantly.
+        if (pkg == "android" || pkg.contains("inputmethod") ||
+            pkg.contains("keyboard") ||
+            (isSystemUi(pkg) && (cls.contains("statusbar") ||
+                cls.contains("navigationbar") ||
+                cls.contains("keyguard")))
         ) {
-            // Allowed app foreground: overlay must NEVER cover it
-            // (v2.0 overlay could sit over MX Player eating taps).
+            trail(pkg, "transient")
+            return
+        }
+
+        val hardBlock = isLauncher(pkg) || isSettings(pkg) ||
+            isRecents(pkg, cls)
+        if (!hardBlock && (isAllowedFamily(pkg) ||
+                essentials().contains(pkg))
+        ) {
+            // Allowed app foreground: overlay must NEVER cover it, and
+            // any pending relaunch/verify from an earlier block must
+            // be cancelled so it cannot fire over the allowed app
+            // (v2.2 bounce root cause).
             removeOverlay()
+            cancelPendingRelaunch()
+            showReturnButton()
+            trail(pkg, "allowed")
+            return
+        }
+
+        // Launch grace: user just tapped an allowed app. Splash/ad
+        // activities and transient windows pass; only launcher /
+        // Settings / Recents / a known non-allowed USER app blocks.
+        val gracePkg = Prefs.launchGracePkg(this)
+        if (gracePkg.isNotEmpty() && !hardBlock &&
+            !isKnownUserApp(pkg)
+        ) {
+            removeOverlay()
+            cancelPendingRelaunch()
+            trail(pkg, "launch-grace")
             return
         }
 
         // Everything else: launcher (Home), recents, settings,
         // systemui windows, any non-allowed app -> Danger screen.
+        removeReturnButton()
+        trail(pkg, "blocked")
         Prefs.recordBlocked(this, pkg)
         launchDanger("blocked", pkg)
+    }
+
+    private var lastTrailKey = ""
+    private fun trail(pkg: String, decision: String) {
+        val key = "$pkg|$decision"
+        if (key == lastTrailKey) return
+        lastTrailKey = key
+        Prefs.recordTrail(this, pkg, decision)
+    }
+
+    private fun cancelPendingRelaunch() {
+        pendingRelaunch?.let { handler.removeCallbacks(it) }
+        pendingRelaunch = null
+        verifyRunnable?.let { handler.removeCallbacks(it) }
+        verifyRunnable = null
+    }
+
+    /**
+     * Allowed-family match: exact package, or same first-3-segment
+     * root (MX Player com.mxtech.videoplayer.ad / .pro / splash
+     * variants share com.mxtech.videoplayer). Exact-match-only was
+     * a bounce cause when a sibling activity came foreground.
+     */
+    private fun root3(pkg: String): String =
+        pkg.split(".").take(3).joinToString(".")
+
+    private fun isAllowedFamily(pkg: String): Boolean {
+        val wl = Prefs.whitelist(this)
+        if (wl.contains(pkg)) return true
+        val r = root3(pkg)
+        if (r.count { it == '.' } < 2) return false
+        return wl.any { root3(it) == r }
+    }
+
+    private fun isKnownUserApp(pkg: String): Boolean = try {
+        val ai = packageManager.getApplicationInfo(pkg, 0)
+        val system = (ai.flags and
+            android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+        !system && packageManager.getLaunchIntentForPackage(pkg) != null
+    } catch (e: Exception) {
+        false
     }
 
     /**
@@ -308,8 +403,11 @@ class DangerService : AccessibilityService() {
                 val root = rootInActiveWindow
                 val fg = root?.packageName?.toString() ?: ""
                 val cls = root?.className?.toString()?.lowercase() ?: ""
-                val safe = fg == packageName ||
-                    Prefs.whitelist(this).contains(fg) ||
+                val safe = fg == packageName || fg == "android" ||
+                    fg.contains("inputmethod") ||
+                    fg.contains("keyboard") ||
+                    isAllowedFamily(fg) ||
+                    Prefs.launchGracePkg(this).isNotEmpty() ||
                     (essentials().contains(fg) && !isLauncher(fg) &&
                         !isSettings(fg) && !isRecents(fg, cls) &&
                         !isShadeWindow(fg, cls)) ||
@@ -331,6 +429,133 @@ class DangerService : AccessibilityService() {
         }
         verifyRunnable = r
         handler.postDelayed(r, 500L)
+    }
+
+    // ---- floating Danger return button (session containment) ----
+    // While an allowed app runs "inside" Danger, a small draggable
+    // edge handle floats over it. Tap = back to DangerHome. It only
+    // consumes touches on its own 56dp circle. Honest limit: a
+    // normal app cannot virtualize/containerize other apps or make
+    // a separate Android user (that needs Device Owner / work
+    // profile provisioning); this is session containment - Home,
+    // Recents and Back-to-launcher all return to DangerHome, and
+    // allowed tasks are cleared when Danger ends. No main-system
+    // settings or launcher defaults are changed.
+    private fun showReturnButton() {
+        if (returnBtn != null) return
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            return
+        }
+        try {
+            val size = Util.dp(this, 56)
+            val btn = android.widget.ImageView(this).apply {
+                setImageResource(R.drawable.ic_shield)
+                setPadding(Util.dp(this@DangerService, 12),
+                    Util.dp(this@DangerService, 12),
+                    Util.dp(this@DangerService, 12),
+                    Util.dp(this@DangerService, 12))
+                alpha = 0.88f
+                background = android.graphics.drawable.GradientDrawable()
+                    .apply {
+                        shape = android.graphics.drawable
+                            .GradientDrawable.OVAL
+                        setColor(Color.parseColor("#1C1C1E"))
+                        setStroke(2, Color.parseColor("#FF453A"))
+                    }
+                contentDescription = "Back to Danger"
+            }
+            val type = if (Build.VERSION.SDK_INT >= 26) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            }
+            val params = WindowManager.LayoutParams(
+                size, size, type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = resources.displayMetrics.widthPixels - size
+                y = resources.displayMetrics.heightPixels / 3
+            }
+            var downX = 0f; var downY = 0f
+            var startX = 0; var startY = 0; var moved = false
+            btn.setOnTouchListener { v, ev ->
+                when (ev.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downX = ev.rawX; downY = ev.rawY
+                        startX = params.x; startY = params.y
+                        moved = false; true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val dx = ev.rawX - downX
+                        val dy = ev.rawY - downY
+                        if (kotlin.math.abs(dx) > 12 ||
+                            kotlin.math.abs(dy) > 12) moved = true
+                        if (moved) {
+                            params.x = (startX + dx).toInt()
+                            params.y = (startY + dy).toInt()
+                            try {
+                                (getSystemService(WINDOW_SERVICE)
+                                    as WindowManager)
+                                    .updateViewLayout(v, params)
+                            } catch (e: Exception) {}
+                        }
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        if (!moved) {
+                            removeReturnButton()
+                            launchDanger("return-button", "")
+                        } else {
+                            // Snap to nearest edge.
+                            val w = resources.displayMetrics.widthPixels
+                            params.x = if (params.x + size / 2 < w / 2)
+                                0 else w - size
+                            try {
+                                (getSystemService(WINDOW_SERVICE)
+                                    as WindowManager)
+                                    .updateViewLayout(v, params)
+                            } catch (e: Exception) {}
+                        }
+                        true
+                    }
+                    else -> true
+                }
+            }
+            (getSystemService(WINDOW_SERVICE) as WindowManager)
+                .addView(btn, params)
+            returnBtn = btn
+            returnParams = params
+        } catch (e: Exception) {
+            Prefs.recordError(this, "returnButton", e)
+        }
+    }
+
+    private fun removeReturnButton() {
+        val view = returnBtn ?: return
+        returnBtn = null
+        returnParams = null
+        try {
+            (getSystemService(WINDOW_SERVICE) as WindowManager)
+                .removeView(view)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun clearAllowedTasks() {
+        Thread {
+            try {
+                val am = getSystemService(ACTIVITY_SERVICE)
+                    as ActivityManager
+                for (pkg in Prefs.whitelist(this)) {
+                    try { am.killBackgroundProcesses(pkg) }
+                    catch (e: Exception) {}
+                }
+            } catch (e: Exception) {
+            }
+        }.start()
     }
 
     // ---- overlay: full-screen, consumes all touches, no auto-remove
@@ -389,6 +614,7 @@ class DangerService : AccessibilityService() {
         if (now - lastKillAt < 30_000L) return
         lastKillAt = now
         val keep = essentials() + Prefs.whitelist(this)
+        val keepRoots = keep.map { root3(it) }.toSet()
         Thread {
             try {
                 val am = getSystemService(ACTIVITY_SERVICE)
@@ -396,7 +622,8 @@ class DangerService : AccessibilityService() {
                 for (ai in packageManager.getInstalledApplications(0)) {
                     val system = (ai.flags and
                         android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-                    if (!system && ai.packageName !in keep) {
+                    if (!system && ai.packageName !in keep &&
+                        root3(ai.packageName) !in keepRoots) {
                         try {
                             am.killBackgroundProcesses(ai.packageName)
                         } catch (e: Exception) {
@@ -516,10 +743,13 @@ class DangerService : AccessibilityService() {
         if (!isSystemUi(pkg) && !pkg.contains("controlcenter") &&
             !pkg.contains("notification")
         ) return false
+        // Narrow on purpose (v2.2): generic classes like "expandable"
+        // or "statusbarwindow" fire for status-bar content over an
+        // allowed app and must not trigger BACK.
         return listOf(
-            "notificationshade", "quicksettings", "qspanel", "panelview",
-            "notificationpanel", "shade", "controlcenter", "qscontainer",
-            "quicksetting", "statusbarwindow", "expandable"
+            "notificationshade", "quicksettings", "qspanel",
+            "notificationpanel", "controlcenter", "qscontainer",
+            "quicksettingspanel"
         ).any { cls.contains(it) }
     }
 

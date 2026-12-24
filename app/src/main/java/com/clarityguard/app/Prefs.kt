@@ -32,20 +32,36 @@ object Prefs {
 
     // ---- Danger Lock core state ----
     fun dangerEnd(ctx: Context): Long = prefs(ctx).getLong("danger_end", 0L)
-    fun dangerUnlimited(ctx: Context): Boolean =
-        prefs(ctx).getBoolean("danger_unlimited", false)
     fun dangerStartedAt(ctx: Context): Long =
         prefs(ctx).getLong("danger_started_at", 0L)
-    fun dangerActive(ctx: Context): Boolean =
-        dangerUnlimited(ctx) ||
-            System.currentTimeMillis() < dangerEnd(ctx)
+
+    /**
+     * v2.2: Unlimited REMOVED (Sakib), max 24h, no PIN exit. A legacy
+     * unlimited lock from v2.1 converts once to end at start+24h
+     * (already past = ended), so nobody stays trapped forever.
+     */
+    fun normalizeLegacy(ctx: Context) {
+        val p = prefs(ctx)
+        if (!p.getBoolean("danger_unlimited", false)) return
+        val started = p.getLong("danger_started_at", 0L)
+        val end = if (started > 0L) started + 24L * 3600_000L
+                  else System.currentTimeMillis()
+        p.edit().putBoolean("danger_unlimited", false)
+            .putLong("danger_end", end)
+            .putLong("danger_total_ms", 24L * 3600_000L)
+            .remove("pin_fail_count").remove("pin_lockout_until")
+            .commit()
+    }
+    fun dangerActive(ctx: Context): Boolean {
+        normalizeLegacy(ctx)
+        return System.currentTimeMillis() < dangerEnd(ctx)
+    }
     fun dangerTotalMs(ctx: Context): Long =
         prefs(ctx).getLong("danger_total_ms", 0L)
 
     fun startDanger(ctx: Context, minutes: Long) {
-        // No time limit (Sakib): any minutes/hours/days. The bound
-        // below is only an overflow guard (100 years), not a cap.
-        val total = minutes.coerceIn(1L, 52_560_000L) * 60_000L
+        // Max 24 hours (Sakib v2.2). No Unlimited, no PIN exit.
+        val total = minutes.coerceIn(1L, 1440L) * 60_000L
         prefs(ctx).edit()
             .putBoolean("danger_unlimited", false)
             .putLong("danger_started_at", System.currentTimeMillis())
@@ -55,39 +71,13 @@ object Prefs {
             .commit() // commit: service must see it immediately
     }
 
-    /** Unlimited: no end time. PIN entry is the ONLY exit. */
-    fun startDangerUnlimited(ctx: Context) {
-        prefs(ctx).edit()
-            .putBoolean("danger_unlimited", true)
-            .putLong("danger_started_at", System.currentTimeMillis())
-            .putLong("danger_end", 0L)
-            .putLong("danger_total_ms", 0L)
-            .putInt("pin_fail_count", 0)
-            .putLong("pin_lockout_until", 0L)
-            .commit()
-    }
-
     fun endDanger(ctx: Context) {
         prefs(ctx).edit()
             .putBoolean("danger_unlimited", false)
             .putLong("danger_end", 0L)
-            .putInt("pin_fail_count", 0)
-            .putLong("pin_lockout_until", 0L)
             .commit()
     }
 
-    // PIN exit rate limit: delay grows with each wrong attempt.
-    fun pinLockoutUntil(ctx: Context): Long =
-        prefs(ctx).getLong("pin_lockout_until", 0L)
-    fun recordPinFail(ctx: Context): Long {
-        val p = prefs(ctx)
-        val fails = p.getInt("pin_fail_count", 0) + 1
-        val delaySec = minOf(30L shl minOf(fails - 1, 5), 900L)
-        val until = System.currentTimeMillis() + delaySec * 1000L
-        p.edit().putInt("pin_fail_count", fails)
-            .putLong("pin_lockout_until", until).commit()
-        return delaySec
-    }
     fun warnedEndFor(ctx: Context): Long =
         prefs(ctx).getLong("warned_end_for", 0L)
     fun markWarnedEnd(ctx: Context, end: Long) {
@@ -101,6 +91,33 @@ object Prefs {
         prefs(ctx).edit().putStringSet("danger_whitelist", HashSet(set))
             .commit()
     }
+
+    // ---- Launch grace: user tapped an allowed app ----
+    // For 10s the service must not bounce the launch (splash/ad
+    // activities, transient system windows). Only a launcher,
+    // Settings, Recents or a known non-allowed user app blocks.
+    fun grantLaunchGrace(ctx: Context, pkg: String) {
+        prefs(ctx).edit().putString("launch_pkg", pkg)
+            .putLong("launch_until",
+                System.currentTimeMillis() + 10_000L).commit()
+    }
+    fun launchGracePkg(ctx: Context): String =
+        if (System.currentTimeMillis() <
+            prefs(ctx).getLong("launch_until", 0L))
+            prefs(ctx).getString("launch_pkg", "") ?: "" else ""
+
+    // ---- Foreground trail (last 10 decisions, for diagnostics) ----
+    fun recordTrail(ctx: Context, pkg: String, decision: String) {
+        val p = prefs(ctx)
+        val line = "$pkg -> $decision"
+        val old = (p.getString("diag_trail", "") ?: "")
+            .split("\n").filter { it.isNotEmpty() }
+        if (old.lastOrNull() == line) return
+        p.edit().putString("diag_trail",
+            (old + line).takeLast(10).joinToString("\n")).apply()
+    }
+    fun trail(ctx: Context): String =
+        prefs(ctx).getString("diag_trail", "") ?: ""
 
     // ---- PIN (required to START when set; never an exit) ----
     private fun hash(pin: String): String =
