@@ -723,7 +723,7 @@ class PulseRippleView(ctx: Context) : View(ctx) {
                 .coerceIn(0f, 1f)
         } else 1f
         val cx = w / 2f
-        val barH = h * 0.035f
+        val barH = h * 0.048f
         val barY = h - barH - h * 0.04f
         val cy = barY * 0.52f
         val shieldR = minOf(w, barY) * 0.20f
@@ -791,8 +791,10 @@ class PulseRippleView(ctx: Context) : View(ctx) {
         path.lineTo(cx + sr * 0.42f, cy - sr * 0.30f)
         canvas.drawPath(path, checkPaint)
         // Thin long gradient progress bar: remaining proportion.
-        val barL = w * 0.06f
-        val barR = w * 0.94f
+        // LONG full-width bar (Sakib: Danger screen too must
+        // have a long animation) - nearly edge to edge.
+        val barL = w * 0.02f
+        val barR = w * 0.98f
         barPaint.shader = null
         barPaint.color = Color.parseColor("#26262E")
         barPaint.alpha = 255
@@ -812,6 +814,13 @@ class PulseRippleView(ctx: Context) : View(ctx) {
             rect.set(barL, barY, fillR, barY + barH)
             canvas.drawRoundRect(
                 rect, barH / 2f, barH / 2f, barPaint
+            )
+            // Flowing shimmer travelling along the long bar.
+            val flowX = barL + ((now % 2200L) / 2200f) *
+                (fillR - barL)
+            glowPaint.alpha = 90
+            canvas.drawCircle(
+                flowX, barY + barH / 2f, barH * 0.95f, glowPaint
             )
             glowPaint.alpha = 110
             canvas.drawCircle(
