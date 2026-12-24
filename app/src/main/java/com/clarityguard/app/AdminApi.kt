@@ -76,7 +76,7 @@ object AdminApi {
      *  this was why Unlock Request always showed "failed". */
     private fun solveChallenge(html: String): String? = try {
         fun grab(name: String): String? =
-            Regex(name + "=toNumbers\\(\"([0-9a-fA-F]+)\"\)")
+            Regex(name + "=toNumbers\\(\"([0-9a-fA-F]+)\"\\)")
                 .find(html)?.groupValues?.get(1)
         val a = grab("a"); val b = grab("b"); val c = grab("c")
         val cookieName = Regex("document\\.cookie=\"([^=]+)=")
