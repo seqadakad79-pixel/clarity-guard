@@ -1,16 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="guard_bg">#F4F6FB</color>
     <color name="guard_blue">#0B5ED7</color>
-    <color name="guard_blue_dark">#083B8C</color>
-    <color name="guard_blue_light">#E8F1FD</color>
-    <color name="guard_green">#0E7A4F</color>
-    <color name="guard_dark">#10231B</color>
-    <color name="guard_bg">#F5F8FC</color>
-    <color name="guard_text">#14202E</color>
-    <color name="guard_muted">#5C6B7A</color>
-    <color name="guard_red">#E53935</color>
-    <color name="guard_navy">#0B1226</color>
-    <color name="guard_divider">#E6EEF7</color>
+    <color name="guard_text">#17202B</color>
     <color name="white">#FFFFFF</color>
-    <color name="black">#000000</color>
 </resources>

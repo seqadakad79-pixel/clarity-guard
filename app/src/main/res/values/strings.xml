@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Clarity Guard</string>
-    <string name="accessibility_service_label">Clarity Guard Protection</string>
-    <string name="accessibility_service_description">Blocks distracting apps, reels, shorts and websites you choose.</string>
-    <string name="device_admin_description">Prevents uninstalling Clarity Guard without your PIN.</string>
-    <string name="blocked_title">Blocked</string>
-    <string name="blocked_slogan">Stay Focus Your Goal</string>
-    <string name="blocked_message">Clarity Guard blocked this content to protect your focus.</string>
-    <string name="go_home">Go Home</string>
+    <string name="accessibility_service_label">Clarity Guard Danger Lock</string>
+    <string name="accessibility_service_description">Enforces Danger Lock: only the apps you selected can run until the timer ends.</string>
+    <string name="device_admin_description">Protects Clarity Guard from being uninstalled during Danger Lock.</string>
 </resources>

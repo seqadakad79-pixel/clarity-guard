@@ -1,9 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- On Android 12+ these follow the system (Material You) accent.
-     The in-app theme color picker remains the primary control and works
-     on every version, including the Oppo A31 on Android 10. -->
-<resources>
-    <color name="guard_system_accent">@android:color/system_accent1_600</color>
-    <color name="guard_system_accent_dark">@android:color/system_accent1_800</color>
-    <color name="guard_system_accent_light">@android:color/system_accent1_100</color>
-</resources>
+<resources />

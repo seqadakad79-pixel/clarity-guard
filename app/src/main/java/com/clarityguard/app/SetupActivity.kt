@@ -1,0 +1,609 @@
+package com.clarityguard.app
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+
+/**
+ * Setup screen (v2.0, Danger-only): permission checklist, allowed
+ * apps, duration, PIN, Start Danger. English, professional,
+ * ColorOS-like cards. While Danger runs this screen never opens -
+ * it redirects to the Danger home (total lockdown).
+ */
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var root: LinearLayout
+    private var durationMinutes = 60L
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (redirectIfDanger()) return
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(44, 36, 44, 44)
+        }
+        setContentView(ScrollView(this).apply { addView(root) })
+        build()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (redirectIfDanger()) return
+        if (::root.isInitialized) build()
+    }
+
+    private fun redirectIfDanger(): Boolean {
+        if (!Prefs.dangerActive(this)) return false
+        startActivity(
+            Intent(this, DangerHomeActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        )
+        finish()
+        return true
+    }
+
+    // ---- small UI helpers ----
+    private fun label(
+        s: String, size: Float = 15f, bold: Boolean = false,
+        color: Int = Color.parseColor("#17202B")
+    ): TextView = TextView(this).apply {
+        text = s
+        textSize = size
+        setTextColor(color)
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(0, 6, 0, 6)
+    }
+
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(36, 28, 36, 28)
+        background = GradientDrawable().apply {
+            cornerRadius = 44f
+            setColor(Color.WHITE)
+        }
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, 14, 0, 14) }
+    }
+
+    private fun button(s: String, primary: Boolean = false,
+                       action: () -> Unit): Button =
+        Button(this).apply {
+            text = s
+            isAllCaps = false
+            textSize = 15f
+            setTextColor(if (primary) Color.WHITE
+                         else Color.parseColor("#0B5ED7"))
+            background = GradientDrawable().apply {
+                cornerRadius = 40f
+                setColor(if (primary) Color.parseColor("#0B5ED7")
+                         else Color.parseColor("#E8F0FE"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 130
+            ).apply { setMargins(0, 10, 0, 10) }
+            setOnClickListener { action() }
+        }
+
+    private fun checkRow(
+        title: String, done: Boolean, hint: String, action: () -> Unit
+    ): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 14, 0, 14)
+            isClickable = true
+            setOnClickListener { action() }
+        }
+        row.addView(label(if (done) "✓" else "○", 20f, bold = true,
+            color = if (done) Color.parseColor("#0E7A4F")
+                    else Color.parseColor("#B3261E")))
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        col.addView(label(title, 16f, bold = true))
+        col.addView(label(hint, 13f, color = Color.parseColor("#5F6B7A")))
+        row.addView(col)
+        row.addView(label("›", 22f, color = Color.parseColor("#8E8E93")))
+        return row
+    }
+
+    private fun build() {
+        root.removeAllViews()
+        root.addView(label("Clarity Guard", 30f, bold = true))
+        root.addView(label(
+            "Danger Lock - Stay Focus Your Goal", 15f,
+            color = Color.parseColor("#5F6B7A")
+        ))
+        root.addView(label(diagnosticsLine(), 12f,
+            color = Color.parseColor("#5F6B7A")))
+
+        // Permissions
+        val perm = card()
+        perm.addView(label("Setup", 18f, bold = true))
+        perm.addView(checkRow(
+            "Accessibility service", Util.accessibilityEnabled(this),
+            "Required. Enforces Danger Lock."
+        ) { openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) })
+        perm.addView(checkRow(
+            "Display over other apps",
+            Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this),
+            "Required. Covers the screen if a launch is delayed."
+        ) {
+            openSettings(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+        })
+        perm.addView(checkRow(
+            "Device Admin (optional)", Util.isDeviceAdmin(this),
+            "Stops uninstall during Danger Lock."
+        ) {
+            try {
+                startActivity(
+                    Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                        .putExtra(
+                            DevicePolicyManager.EXTRA_DEVICE_ADMIN,
+                            ComponentName(this, DeviceAdminReceiver::class.java)
+                        )
+                        .putExtra(
+                            DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                            "Protects Clarity Guard during Danger Lock."
+                        )
+                )
+            } catch (e: Exception) {
+                toast("Could not open Device Admin settings.")
+            }
+        })
+        perm.addView(checkRow(
+            "Home app", Util.isDefaultHome(this),
+            "Strongly recommended. Home then opens Danger, not ColorOS."
+        ) { openHomeSettings() })
+        perm.addView(checkRow(
+            "Battery / autostart", false,
+            "ColorOS: allow autostart + no battery restriction, so " +
+                "Danger resumes fast after restart."
+        ) {
+            openSettings(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName")
+            )
+            toast("Battery: Unrestricted. Autostart: Allow.")
+        })
+        root.addView(perm)
+
+        // Allowed apps + duration + options
+        val danger = card()
+        danger.addView(label("Danger Lock", 18f, bold = true))
+        val allowed = Prefs.whitelist(this).size
+        danger.addView(label(
+            "$allowed allowed app(s) selected. Only these plus Phone, " +
+                "emergency and keyboard will work.", 14f,
+            color = Color.parseColor("#5F6B7A")
+        ))
+        danger.addView(button("Select allowed apps") {
+            startActivity(Intent(this, PickerActivity::class.java))
+        })
+        danger.addView(label("Duration", 16f, bold = true))
+        val presets = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        for ((text, mins) in listOf(
+            "30m" to 30L, "1h" to 60L, "2h" to 120L, "4h" to 240L
+        )) {
+            presets.addView(Button(this).apply {
+                this.text = text
+                isAllCaps = false
+                layoutParams = LinearLayout.LayoutParams(0, 120, 1f)
+                    .apply { setMargins(6, 6, 6, 6) }
+                setOnClickListener {
+                    durationMinutes = mins
+                    build()
+                }
+                background = GradientDrawable().apply {
+                    cornerRadius = 36f
+                    setColor(
+                        if (durationMinutes == mins)
+                            Color.parseColor("#0B5ED7")
+                        else Color.parseColor("#E8F0FE")
+                    )
+                }
+                setTextColor(
+                    if (durationMinutes == mins) Color.WHITE
+                    else Color.parseColor("#0B5ED7")
+                )
+            })
+        }
+        danger.addView(presets)
+        val etMinutes = EditText(this).apply {
+            hint = "Or type minutes (max 1440 = 24 hours)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(durationMinutes.toString())
+        }
+        danger.addView(etMinutes)
+        danger.addView(switchRow(
+            "Allow SMS app", Prefs.allowSms(this)
+        ) { Prefs.setAllowSms(this, it) })
+        danger.addView(switchRow(
+            "Pin Danger screen (stronger)", Prefs.pinScreen(this)
+        ) { Prefs.setPinScreen(this, it) })
+        danger.addView(button(
+            if (Prefs.hasPin(this)) "Change PIN" else "Set PIN"
+        ) { pinDialog(setNew = true) })
+        danger.addView(button("Start Danger Lock", primary = true) {
+            val mins = etMinutes.text.toString().toLongOrNull()
+                ?: durationMinutes
+            startFlow(mins.coerceIn(1L, 24L * 60L))
+        })
+        root.addView(danger)
+        root.addView(label(
+            "No exit until the timer ends - not even with the PIN. " +
+                "If the phone turns off, Danger resumes after restart; " +
+                "off-time counts.", 13f,
+            color = Color.parseColor("#5F6B7A")
+        ))
+    }
+
+    private fun switchRow(
+        title: String, checked: Boolean, onChange: (Boolean) -> Unit
+    ): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 10, 0, 10)
+        }
+        row.addView(label(title, 15f).apply {
+            layoutParams = LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        row.addView(Switch(this).apply {
+            isChecked = checked
+            setOnCheckedChangeListener { _, v -> onChange(v) }
+        })
+        return row
+    }
+
+    private fun diagnosticsLine(): String {
+        val acc = if (Util.accessibilityEnabled(this)) "ON" else "OFF"
+        val last = Prefs.lastBlocked(this)
+        return "Diagnostics: Accessibility $acc" +
+            (if (last.isEmpty()) "" else ", last blocked: $last") +
+            ", escape attempts blocked: " + Prefs.escapeCount(this) +
+            (if (Prefs.lastError(this).isEmpty()) ""
+             else "\nLast error: " + Prefs.lastError(this))
+    }
+
+    private fun startFlow(minutes: Long) {
+        if (!Util.accessibilityEnabled(this)) {
+            toast("Turn on the Accessibility service first.")
+            openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            return
+        }
+        val battery = Util.batteryPercent(this)
+        val batteryWarn = if (battery in 0..24 && !Util.isCharging(this)) {
+            "\n\nBattery is low ($battery%). Charge first. If the " +
+                "phone turns off, Danger resumes after restart until " +
+                "the timer ends."
+        } else ""
+        val strongWarn = if (!Util.isDefaultHome(this) ||
+            !Prefs.pinScreen(this)
+        ) {
+            "\n\nSTRONGLY RECOMMENDED: set Clarity Guard as Home app " +
+                "and turn on Pin Danger screen. Without them Android " +
+                "can briefly flash the old home screen (Danger pulls " +
+                "you back, but the flash remains)."
+        } else ""
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Start Danger Lock?")
+            .setMessage(
+                "Danger Lock will run for $minutes minute(s). Only " +
+                    Prefs.whitelist(this).size + " selected app(s) " +
+                    "plus Phone, emergency and keyboard will work.\n\n" +
+                    "There is NO exit until the timer ends." +
+                    batteryWarn + strongWarn
+            )
+            .setPositiveButton("Start Danger Lock") { _, _ ->
+                if (Prefs.hasPin(this)) {
+                    pinDialog(setNew = false) { doStart(minutes) }
+                } else doStart(minutes)
+            }
+            .setNegativeButton("Cancel", null)
+        if (!Util.isDefaultHome(this) || !Prefs.pinScreen(this)) {
+            builder.setNeutralButton("Pin + Set Home first") { _, _ ->
+                Prefs.setPinScreen(this, true)
+                if (!Util.isDefaultHome(this)) openHomeSettings()
+                else toast("Pin is ON. Now start Danger Lock.")
+                build()
+            }
+        }
+        builder.show()
+    }
+
+    private fun doStart(minutes: Long) {
+        Prefs.startDanger(this, minutes)
+        toast("Danger Lock started: $minutes minute(s)")
+        startActivity(Intent(this, DangerHomeActivity::class.java))
+        finish()
+    }
+
+    private fun pinDialog(setNew: Boolean, onOk: () -> Unit = {}) {
+        val input = EditText(this).apply {
+            hint = if (setNew) "New PIN (4+ digits)" else "Enter PIN"
+            inputType = InputType.TYPE_CLASS_NUMBER or
+                InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (setNew) "Set PIN" else "PIN required")
+            .setMessage(
+                if (setNew) "PIN is required to start Danger Lock. " +
+                    "It is never an exit."
+                else "Enter your PIN to start Danger Lock."
+            )
+            .setView(input)
+            .setPositiveButton(if (setNew) "Save" else "Start") { _, _ ->
+                val pin = input.text.toString()
+                if (setNew) {
+                    if (pin.length >= 4) {
+                        Prefs.setPin(this, pin)
+                        toast("PIN saved.")
+                        build()
+                    } else toast("PIN must be at least 4 digits.")
+                } else if (Prefs.verifyPin(this, pin)) {
+                    onOk()
+                } else toast("Wrong PIN.")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun openSettings(action: String, data: Uri? = null) {
+        try {
+            val intent = Intent(action)
+            if (data != null) intent.data = data
+            startActivity(intent)
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            } catch (ignored: Exception) {
+                toast("Open Settings manually.")
+            }
+        }
+    }
+
+    private fun openHomeSettings() {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val rm = getSystemService(
+                    android.app.role.RoleManager::class.java
+                )
+                if (rm != null && rm.isRoleAvailable(
+                        android.app.role.RoleManager.ROLE_HOME
+                    ) && !rm.isRoleHeld(
+                        android.app.role.RoleManager.ROLE_HOME
+                    )
+                ) {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(
+                        rm.createRequestRoleIntent(
+                            android.app.role.RoleManager.ROLE_HOME
+                        ), 4711
+                    )
+                    return
+                }
+            }
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        } catch (e: Exception) {
+            toast("Settings > App management > Default apps > Home app")
+            openSettings(Settings.ACTION_SETTINGS)
+        }
+    }
+
+    private fun toast(msg: String) =
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+}
+
+/** Allowed-apps picker: device apps, real icons, search, checkboxes. */
+class PickerActivity : AppCompatActivity() {
+
+    private lateinit var listBox: LinearLayout
+    private var apps: List<Util.AppInfo> = emptyList()
+    private var query = ""
+    private var showSystem = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Prefs.dangerActive(this)) {
+            startActivity(Intent(this, DangerHomeActivity::class.java))
+            finish()
+            return
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(40, 32, 40, 32)
+        }
+        root.addView(TextView(this).apply {
+            text = "Select allowed apps"
+            textSize = 22f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(Color.parseColor("#17202B"))
+        })
+        root.addView(TextView(this).apply {
+            text = "Only these apps will work during Danger Lock."
+            textSize = 13f
+            setTextColor(Color.parseColor("#5F6B7A"))
+        })
+        root.addView(EditText(this).apply {
+            hint = "Search apps"
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(
+                    s: android.text.Editable?
+                ) {
+                    query = s?.toString()?.lowercase() ?: ""
+                    render()
+                }
+                override fun beforeTextChanged(
+                    s: CharSequence?, a: Int, b: Int, c: Int
+                ) {}
+                override fun onTextChanged(
+                    s: CharSequence?, a: Int, b: Int, c: Int
+                ) {}
+            })
+        })
+        val sysRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        sysRow.addView(TextView(this).apply {
+            text = "Show system apps"
+            layoutParams = LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        sysRow.addView(Switch(this).apply {
+            setOnCheckedChangeListener { _, v ->
+                showSystem = v
+                load()
+            }
+        })
+        root.addView(sysRow)
+        listBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        root.addView(ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            addView(listBox)
+        })
+        root.addView(Button(this).apply {
+            text = "Done"
+            isAllCaps = false
+            setOnClickListener { finish() }
+        })
+        setContentView(root)
+        load()
+    }
+
+    private fun load() {
+        Thread {
+            val loaded = Util.installedApps(this, showSystem)
+            runOnUiThread {
+                apps = loaded
+                render()
+            }
+        }.start()
+    }
+
+    private fun render() {
+        if (!::listBox.isInitialized) return
+        listBox.removeAllViews()
+        val selected = Prefs.whitelist(this).toMutableSet()
+        val shown = apps.filter {
+            query.isEmpty() || it.label.lowercase().contains(query) ||
+                it.pkg.contains(query)
+        }
+        listBox.addView(TextView(this).apply {
+            text = "${shown.size} apps, ${selected.size} selected"
+            textSize = 12f
+            setTextColor(Color.parseColor("#5F6B7A"))
+            setPadding(0, 10, 0, 10)
+        })
+        for (app in shown) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 12, 0, 12)
+            }
+            row.addView(ImageView(this).apply {
+                if (app.icon != null) setImageDrawable(app.icon)
+                else setImageResource(R.drawable.ic_shield)
+                layoutParams = LinearLayout.LayoutParams(96, 96)
+            })
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(24, 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            col.addView(TextView(this).apply {
+                text = app.label
+                textSize = 15f
+                setTextColor(Color.parseColor("#17202B"))
+            })
+            col.addView(TextView(this).apply {
+                text = app.pkg
+                textSize = 11f
+                setTextColor(Color.parseColor("#8E8E93"))
+            })
+            row.addView(col)
+            row.addView(CheckBox(this).apply {
+                isChecked = selected.contains(app.pkg)
+                setOnCheckedChangeListener { _, checked ->
+                    val set = Prefs.whitelist(this@PickerActivity)
+                        .toMutableSet()
+                    if (checked) set.add(app.pkg) else set.remove(app.pkg)
+                    Prefs.setWhitelist(this@PickerActivity, set)
+                }
+            })
+            listBox.addView(row)
+        }
+    }
+}
+
+/**
+ * Home launcher entry: Danger screen while Danger runs, setup
+ * otherwise. This is what makes Home safe during Danger.
+ */
+class HomeActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        route()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        route()
+    }
+
+    private fun route() {
+        val target = if (Prefs.dangerActive(this)) {
+            DangerHomeActivity::class.java
+        } else {
+            MainActivity::class.java
+        }
+        startActivity(
+            Intent(this, target).addFlags(
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        )
+        finish()
+    }
+}

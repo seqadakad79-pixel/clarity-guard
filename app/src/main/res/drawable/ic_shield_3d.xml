@@ -1,20 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- soft shadow layer -->
-    <path android:fillColor="#40000000" android:pathData="M54,14 L88,27 V54 C88,78 73,94 54,103 C35,94 20,78 20,54 V27 Z" />
-    <!-- dark rim / depth layer -->
-    <path android:fillColor="#062F6E" android:pathData="M54,8 L88,21 V48 C88,72 73,88 54,97 C35,88 20,72 20,48 V21 Z" />
-    <!-- main face, left half lighter for a 3D bevel -->
-    <path android:fillColor="#2E8CF5" android:pathData="M54,13 L54,92 C39,84 25,70 25,48 V24 Z" />
-    <path android:fillColor="#0B5ED7" android:pathData="M54,13 L83,24 V48 C83,70 69,84 54,92 Z" />
-    <!-- inner plate -->
-    <path android:fillColor="#35A0F5" android:pathData="M54,20 L76,28.5 V48 C76,65 66.5,77 54,84 C41.5,77 32,65 32,48 V28.5 Z" />
-    <path android:fillColor="#1B74E4" android:pathData="M54,20 L76,28.5 V48 C76,65 66.5,77 54,84 Z" />
-    <!-- gloss highlight -->
-    <path android:fillColor="#66FFFFFF" android:pathData="M36,30 C42,25 48,22.5 54,21.5 L54,40 C47,38 40.5,34.5 36,30 Z" />
-    <!-- check mark with depth -->
-    <path android:fillColor="#062F6E" android:pathData="M49,68 L35,54 L41,48 L49,56 L69,36 L75,42 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M48,65 L34,51 L40,45 L48,53 L68,33 L74,39 Z" />
-</vector>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="#00000000" /></shape>

@@ -1,0 +1,404 @@
+package com.clarityguard.app
+
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.GridLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import java.util.Locale
+
+/**
+ * Danger Home (v2.0): ColorOS Super Power style, 2 swipe pages.
+ * Page 1: Dhaka clock/date, battery %, remaining time, allowed apps,
+ * toggle row (Data/Wi-Fi/Bluetooth/Light) visible without swiping.
+ * Page 2: full toggle tiles + brightness + remaining allowed apps.
+ * No exit: Back is consumed, rapid taps are debounced, empty-area
+ * taps do nothing, and the screen closes only when the timer ends.
+ */
+class DangerHomeActivity : AppCompatActivity() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var page1: LinearLayout
+    private lateinit var page2: LinearLayout
+    private lateinit var dot1: TextView
+    private lateinit var dot2: TextView
+    private lateinit var tvClock: TextView
+    private lateinit var tvDate: TextView
+    private lateinit var tvBattery: TextView
+    private lateinit var tvRemaining: TextView
+    private lateinit var tvMeta: TextView
+    private lateinit var ring: ProgressBar
+    private var currentPage = 0
+    private var wasActive = false
+    private var lastLaunchAt = 0L
+    private var detector: GestureDetector? = null
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (refresh()) handler.postDelayed(this, 1_000L)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        setContentView(buildUi())
+        setupPaging()
+        showPage(0)
+        wasActive = Prefs.dangerActive(this)
+        refresh()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Prefs.dangerActive(this)) {
+            wasActive = true
+            maybeStartLockTask()
+            rebuildApps()
+        }
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(ticker)
+        super.onPause()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (Prefs.dangerActive(this)) {
+            toast("No exit until the timer ends.")
+        } else {
+            finish()
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        detector?.onTouchEvent(ev) // observe flings, never consume
+        return super.dispatchTouchEvent(ev)
+    }
+
+    // ---- UI (programmatic: no layout bloat) ----
+    private fun text(
+        s: String, size: Float, color: Int = Color.WHITE,
+        bold: Boolean = false, gravity: Int = Gravity.CENTER
+    ): TextView = TextView(this).apply {
+        text = s
+        textSize = size
+        setTextColor(color)
+        this.gravity = gravity
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
+
+    private fun column(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(36, 24, 36, 24)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.MATCH_PARENT
+        )
+    }
+
+    private fun buildUi(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+        }
+        // Page 1
+        page1 = column()
+        tvClock = text("", 64f).apply {
+            typeface = android.graphics.Typeface.create(
+                "sans-serif-light", android.graphics.Typeface.NORMAL
+            )
+        }
+        tvDate = text("", 15f, Color.parseColor("#AEAEB2"))
+        tvBattery = text("", 17f, Color.parseColor("#30D158"), bold = true)
+        ring = ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 1000
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 10
+            ).apply { setMargins(60, 28, 60, 12) }
+        }
+        tvRemaining = text("", 19f, bold = true)
+        tvMeta = text("", 13f, Color.parseColor("#8E8E93"))
+        page1.addView(tvClock)
+        page1.addView(tvDate)
+        page1.addView(tvBattery)
+        page1.addView(ring)
+        page1.addView(tvRemaining)
+        page1.addView(tvMeta)
+        page1.addView(text("Allowed apps", 13f,
+            Color.parseColor("#8E8E93")).apply {
+            setPadding(0, 28, 0, 8)
+        })
+        page1.addView(ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            addView(appGrid(page = 0))
+        })
+        // Toggle row visible on page 1 (no swipe hunting).
+        page1.addView(Toggles.build(this, compact = true))
+        page1.addView(text("Stay Focus Your Goal", 15f, bold = true)
+            .apply { setPadding(0, 16, 0, 0) })
+        page1.addView(text(
+            "No exit until the timer ends.", 12f,
+            Color.parseColor("#636366")
+        ))
+
+        // Page 2
+        page2 = column()
+        page2.addView(text("Control Center", 22f, bold = true))
+        page2.addView(text("", 13f, Color.parseColor("#8E8E93"))
+            .apply { id = ID_PAGE2_META })
+        page2.addView(Toggles.build(this))
+        page2.addView(Toggles.brightness(this))
+        page2.addView(text("More allowed apps", 13f,
+            Color.parseColor("#8E8E93")).apply {
+            setPadding(0, 24, 0, 8)
+        })
+        page2.addView(ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            addView(appGrid(page = 1))
+        })
+        page2.addView(text("Stay Focus Your Goal", 15f, bold = true))
+
+        val pages = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            addView(page1)
+            addView(page2)
+        }
+        root.addView(pages)
+        val dots = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 20)
+        }
+        dot1 = text("●", 12f).apply {
+            setPadding(14, 8, 14, 8)
+            setOnClickListener { showPage(0) }
+        }
+        dot2 = text("●", 12f).apply {
+            setPadding(14, 8, 14, 8)
+            setOnClickListener { showPage(1) }
+        }
+        dots.addView(dot1)
+        dots.addView(dot2)
+        root.addView(dots)
+        return root
+    }
+
+    private fun appGrid(page: Int): GridLayout = GridLayout(this).apply {
+        columnCount = 4
+        id = if (page == 0) ID_GRID1 else ID_GRID2
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    private fun rebuildApps() {
+        val apps = Prefs.whitelist(this)
+            .filter { it != packageName }
+            .map { it to Util.appLabel(this, it) }
+            .sortedBy { it.second.lowercase() }
+        fillGrid(findViewById(ID_GRID1), apps.take(8))
+        fillGrid(findViewById(ID_GRID2), apps.drop(8))
+    }
+
+    private fun fillGrid(grid: GridLayout, apps: List<Pair<String, String>>) {
+        grid.removeAllViews()
+        if (apps.isEmpty()) {
+            grid.addView(text(
+                "No apps selected. Only Phone and keyboard work.",
+                13f, Color.parseColor("#8E8E93")
+            ))
+            return
+        }
+        for ((pkg, label) in apps) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(10, 16, 10, 16)
+                isClickable = true
+                setOnClickListener { launchApp(pkg, label) }
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                }
+            }
+            cell.addView(ImageView(this).apply {
+                val icon = Util.appIcon(this@DangerHomeActivity, pkg)
+                if (icon != null) setImageDrawable(icon)
+                else setImageResource(R.drawable.ic_shield)
+                layoutParams = LinearLayout.LayoutParams(120, 120)
+            })
+            cell.addView(text(label, 12f).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            grid.addView(cell)
+        }
+    }
+
+    private fun launchApp(pkg: String, label: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastLaunchAt < 1_000L) return // rapid taps: nothing
+        lastLaunchAt = now
+        val launch = packageManager.getLaunchIntentForPackage(pkg)
+        if (launch == null) {
+            toast("$label cannot be opened from here.")
+            return
+        }
+        try {
+            startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            toast("Could not open $label.")
+        }
+    }
+
+    // ---- paging ----
+    private fun setupPaging() {
+        detector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onFling(
+                    e1: MotionEvent?, e2: MotionEvent,
+                    velocityX: Float, velocityY: Float
+                ): Boolean {
+                    if (e1 == null) return false
+                    val dx = e2.x - e1.x
+                    val dy = e2.y - e1.y
+                    if (kotlin.math.abs(dx) > 90 &&
+                        kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.4
+                    ) {
+                        if (dx < 0 && currentPage == 0) showPage(1)
+                        else if (dx > 0 && currentPage == 1) showPage(0)
+                        return true
+                    }
+                    return false
+                }
+            }
+        )
+    }
+
+    private fun showPage(page: Int) {
+        currentPage = page
+        page1.visibility = if (page == 0) View.VISIBLE else View.GONE
+        page2.visibility = if (page == 1) View.VISIBLE else View.GONE
+        dot1.setTextColor(
+            if (page == 0) Color.WHITE else Color.parseColor("#424242")
+        )
+        dot2.setTextColor(
+            if (page == 1) Color.WHITE else Color.parseColor("#424242")
+        )
+    }
+
+    // ---- countdown / state ----
+    private fun refresh(): Boolean {
+        val remaining = Prefs.dangerEnd(this) - System.currentTimeMillis()
+        if (remaining > 0) {
+            wasActive = true
+            tvClock.text = Util.clockShort()
+            tvDate.text = Util.dateLine() + " - Dhaka"
+            tvBattery.text = Util.batteryText(this)
+            tvRemaining.text = "Danger Lock ends in " +
+                formatRemaining(remaining)
+            tvMeta.text = Util.clock() + " Dhaka - " +
+                Util.endsAt(Prefs.dangerEnd(this)) +
+                if (Util.isDefaultHome(this)) ""
+                else "\nTip: set Clarity Guard as Home app for a stronger lock."
+            findViewById<TextView>(ID_PAGE2_META)?.text =
+                Util.clock() + " Dhaka - " + Util.batteryText(this)
+            val total = Prefs.dangerTotalMs(this)
+            ring.progress = if (total > 0) {
+                ((remaining * 1000L) / total).toInt().coerceIn(0, 1000)
+            } else 1000
+            return true
+        }
+        if (wasActive) {
+            wasActive = false
+            stopLockTaskQuietly()
+            toast("Danger Lock has ended.")
+            startActivity(Intent(this, MainActivity::class.java))
+            finish()
+            return false
+        }
+        // Opened while Danger is off: go to setup.
+        startActivity(Intent(this, MainActivity::class.java))
+        finish()
+        return false
+    }
+
+    private fun formatRemaining(ms: Long): String {
+        val s = (ms + 999L) / 1000L
+        return if (s >= 3600) {
+            String.format(Locale.US, "%d:%02d:%02d",
+                s / 3600, (s % 3600) / 60, s % 60)
+        } else {
+            String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
+        }
+    }
+
+    // Screen pinning (lock task): true nav disable. Device Owner =
+    // silent; normal install only if Sakib turned Pin on (prompt +
+    // unpin gesture are Android's). Never forced.
+    private fun maybeStartLockTask() {
+        try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE)
+                as ActivityManager
+            if (am.lockTaskModeState !=
+                ActivityManager.LOCK_TASK_MODE_NONE
+            ) return
+            if (Util.isDeviceOwner(this) || Prefs.pinScreen(this)) {
+                startLockTask()
+            }
+        } catch (e: Exception) {
+            Prefs.recordError(this, "lockTask", e)
+        }
+    }
+
+    private fun stopLockTaskQuietly() {
+        try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE)
+                as ActivityManager
+            if (am.lockTaskModeState !=
+                ActivityManager.LOCK_TASK_MODE_NONE
+            ) stopLockTask()
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun toast(msg: String) =
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    companion object {
+        private const val ID_GRID1 = 1001
+        private const val ID_GRID2 = 1002
+        private const val ID_PAGE2_META = 1003
+    }
+}
