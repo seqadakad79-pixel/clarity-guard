@@ -1,0 +1,1 @@
+# Clarity Guard ProGuard rules
