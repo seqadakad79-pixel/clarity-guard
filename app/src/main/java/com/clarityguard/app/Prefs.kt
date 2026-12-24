@@ -7,14 +7,52 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.os.Build
+import android.os.SystemClock
 import java.security.MessageDigest
 import java.util.Calendar
 
 object Prefs {
     private const val NAME = "clarity_guard"
 
-    fun prefs(ctx: Context): SharedPreferences =
-        ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+    /**
+     * Device-protected storage so focus/protection state is readable before
+     * the first unlock after a restart (Direct Boot). Falls back safely and
+     * migrates existing settings from normal storage once.
+     */
+    fun prefs(ctx: Context): SharedPreferences {
+        return try {
+            val dpCtx = ctx.createDeviceProtectedStorageContext()
+            val dp = dpCtx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+            if (dp.all.isEmpty()) {
+                try {
+                    val normal = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+                    if (normal.all.isNotEmpty()) {
+                        val editor = dp.edit()
+                        for ((key, value) in normal.all) {
+                            when (value) {
+                                is Boolean -> editor.putBoolean(key, value)
+                                is Int -> editor.putInt(key, value)
+                                is Long -> editor.putLong(key, value)
+                                is Float -> editor.putFloat(key, value)
+                                is String -> editor.putString(key, value)
+                                is Set<*> -> editor.putStringSet(
+                                    key, value.filterIsInstance<String>().toSet()
+                                )
+                            }
+                        }
+                        editor.apply()
+                    }
+                } catch (e: Exception) {
+                    // Credential storage locked (before first unlock): the
+                    // device-protected copy is the source of truth.
+                }
+            }
+            dp
+        } catch (e: Exception) {
+            ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+        }
+    }
 
     fun isProtectionEnabled(ctx: Context): Boolean =
         prefs(ctx).getBoolean("protection", true)
@@ -110,7 +148,8 @@ object Prefs {
     fun setFocusEnd(ctx: Context, t: Long) {
         prefs(ctx).edit().putLong("focus_end", t).apply()
         applyLauncherVisibility(ctx)
-        scheduleIconRestore(ctx)
+        rearmFocusAlarm(ctx)
+        scheduleWatchdog(ctx)
     }
 
     // Hide the launcher icon while Focus Lock runs (default on, he asked).
@@ -141,7 +180,8 @@ object Prefs {
         }
     }
 
-    private fun scheduleIconRestore(ctx: Context) {
+    /** Re-arms the focus-end alarm (exact only if the user granted it). */
+    fun rearmFocusAlarm(ctx: Context) {
         try {
             val end = focusEnd(ctx)
             if (end <= System.currentTimeMillis()) return
@@ -152,9 +192,48 @@ object Prefs {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val alarm = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            // Inexact alarm: no exact-alarm permission needed; may fire a
-            // little late, the other restore paths cover the gap.
-            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end + 1000L, pending)
+            val canExact = Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()
+            if (canExact) {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end + 1000L, pending)
+            } else {
+                // Inexact fallback: may fire a little late; the watchdog,
+                // boot receiver and accessibility events cover the gap.
+                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end + 1000L, pending)
+            }
+        } catch (e: Exception) {
+            // Best effort only (e.g. exact-alarm permission revoked).
+            try {
+                val intent = Intent(ctx, BootReceiver::class.java)
+                intent.action = "com.clarityguard.app.RESTORE_ICON"
+                val pending = PendingIntent.getBroadcast(
+                    ctx, 77, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val alarm = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                alarm.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, focusEnd(ctx) + 1000L, pending
+                )
+            } catch (ignored: Exception) {
+            }
+        }
+    }
+
+    /** 15-minute inexact watchdog: icon restore + schedule transitions. */
+    fun scheduleWatchdog(ctx: Context) {
+        try {
+            val intent = Intent(ctx, BootReceiver::class.java)
+            intent.action = "com.clarityguard.app.WATCHDOG"
+            val pending = PendingIntent.getBroadcast(
+                ctx, 78, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarm = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            alarm.setInexactRepeating(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + 15 * 60_000L,
+                15 * 60_000L,
+                pending
+            )
         } catch (e: Exception) {
             // Best effort only.
         }

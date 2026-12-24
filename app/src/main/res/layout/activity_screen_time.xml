@@ -9,7 +9,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="⏱️ অ্যাপ স্ক্রিন টাইম"
+        android:text="⏱অ্যাপ স্ক্রিন টাইম"
         android:textColor="@color/guard_text"
         android:textSize="24sp"
         android:textStyle="bold" />
@@ -26,7 +26,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
-        android:hint="🔍 অ্যাপ খুঁজুন..."
+        android:hint="অ্যাপ খুঁজুন..."
         android:inputType="text"
         android:singleLine="true" />
 
@@ -34,7 +34,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="⚠️ সীমা পরিবর্তন বা বন্ধ করতে PIN লাগবে (PIN সেট থাকলে)।" />
+        android:text="সীমা পরিবর্তন বা বন্ধ করতে PIN লাগবে (PIN সেট থাকলে)।" />
 
     <LinearLayout
         android:id="@+id/usageAccessCard"

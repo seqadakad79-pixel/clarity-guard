@@ -136,7 +136,7 @@ class AppPickerActivity : AppCompatActivity() {
 
     private fun updateCount() {
         val blockedCount = allApps.count { it.blocked }
-        tvCount.text = "মোট ${allApps.size}টি app • 🚫 ব্লক করা: ${blockedCount}টি"
+        tvCount.text = "মোট ${allApps.size}টি app • ব্লক করা: ${blockedCount}টি"
     }
 
     private fun setBlocked(item: AppItem, blocked: Boolean) {
@@ -147,7 +147,7 @@ class AppPickerActivity : AppCompatActivity() {
         updateCount()
         Toast.makeText(
             this,
-            if (blocked) "🚫 ${item.label} ব্লক হলো" else "✅ ${item.label} ব্লক উঠল",
+            if (blocked) "${item.label} ব্লক হলো" else "${item.label} ব্লক উঠল",
             Toast.LENGTH_SHORT
         ).show()
     }

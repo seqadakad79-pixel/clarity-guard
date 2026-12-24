@@ -169,6 +169,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnUsageAccess).setOnClickListener {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         }
+        findViewById<Button>(R.id.btnAutostart).setOnClickListener { openAutostartSettings() }
+        Prefs.scheduleWatchdog(this)
+        Prefs.rearmFocusAlarm(this)
 
         // App blocker
         findViewById<Button>(R.id.btnAppPicker).setOnClickListener {
@@ -182,7 +185,7 @@ class MainActivity : AppCompatActivity() {
                 set.add(pkg)
                 Prefs.setBlockedPackages(this, set)
                 etPackage.text.clear()
-                toast("🚫 $pkg ব্লকলিস্টে যোগ হলো")
+                toast("$pkg ব্লকলিস্টে যোগ হলো")
                 refresh()
             }
         }
@@ -240,7 +243,7 @@ class MainActivity : AppCompatActivity() {
             if (minutes > 0) {
                 Prefs.setFocusEnd(this, System.currentTimeMillis() + minutes * 60_000L)
                 Prefs.setProtectionEnabled(this, true)
-                toast("🔒 Focus Lock শুরু: $minutes মিনিট")
+                toast("Focus Lock শুরু: $minutes মিনিট")
                 startActivity(Intent(this, FocusLockActivity::class.java))
             } else {
                 startActivity(Intent(this, FocusLockActivity::class.java))
@@ -313,6 +316,50 @@ class MainActivity : AppCompatActivity() {
         refresh()
     }
 
+    /** OEM autostart settings, with app-settings fallback. */
+    private fun openAutostartSettings() {
+        val candidates = listOf(
+            ComponentName(
+                "com.miui.securitycenter",
+                "com.miui.permcenter.autostart.AutoStartManagementActivity"
+            ),
+            ComponentName(
+                "com.coloros.safecenter",
+                "com.coloros.safecenter.permission.startup.StartupAppListActivity"
+            ),
+            ComponentName(
+                "com.oppo.safe",
+                "com.oppo.safe.permission.startup.StartupAppListActivity"
+            ),
+            ComponentName(
+                "com.vivo.permissionmanager",
+                "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"
+            ),
+            ComponentName(
+                "com.iqoo.secure",
+                "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"
+            )
+        )
+        for (component in candidates) {
+            try {
+                val intent = Intent()
+                intent.component = component
+                startActivity(intent)
+                return
+            } catch (e: Exception) {
+                // Try the next OEM screen.
+            }
+        }
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            intent.data = Uri.parse("package:$packageName")
+            startActivity(intent)
+            toast("এখানে Autostart / Battery: Unrestricted করে দাও")
+        } catch (e: Exception) {
+            toast("Settings খোলা গেল না")
+        }
+    }
+
     private fun bindSwitch(id: Int, initial: Boolean, onChange: (Boolean) -> Unit) {
         val sw = findViewById<Switch>(id)
         sw.isChecked = initial
@@ -380,7 +427,7 @@ class MainActivity : AppCompatActivity() {
                 val set = Prefs.blockedPackages(this)
                 if (checked) set.add(pkg) else set.remove(pkg)
                 Prefs.setBlockedPackages(this, set)
-                toast(if (checked) "🚫 $label ব্লক হলো" else "✅ $label ব্লক উঠল")
+                toast(if (checked) "$label ব্লক হলো" else "$label ব্লক উঠল")
                 refresh()
             }
             row.addView(sw)
@@ -424,9 +471,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun powerStatusText(): String {
-        if (!Prefs.powerOffBlock(this)) return "Power Off ব্লক: ❌ বন্ধ"
+        if (!Prefs.powerOffBlock(this)) return "Power Off ব্লক: বন্ধ"
         val activeNow = Prefs.powerOffBlockActive(this)
-        val nowText = if (activeNow) "এখন ব্লক সক্রিয় 🔒" else "এখন ব্লক সক্রিয় নয়"
+        val nowText = if (activeNow) "এখন ব্লক সক্রিয় " else "এখন ব্লক সক্রিয় নয়"
         return if (Prefs.powerScheduleEnabled(this)) {
             "Power Off ব্লক: schedule ${formatTime(Prefs.scheduleStartMinutes(this))} - " +
                 "${formatTime(Prefs.scheduleEndMinutes(this))}\n$nowText" +
@@ -447,16 +494,16 @@ class MainActivity : AppCompatActivity() {
         val protection = Prefs.isProtectionEnabled(this)
 
         tvLiveStatus.text = if (protection && accessibilityOn()) {
-            "সুরক্ষা LIVE • 🚫 ${blocked.size}টি app ব্লক করা"
+            "সুরক্ষা LIVE • ${blocked.size}টি app ব্লক করা"
         } else if (protection) {
-            "সুরক্ষা চালু, Accessibility বন্ধ • 🚫 ${blocked.size}টি app ব্লক করা"
+            "সুরক্ষা চালু, Accessibility বন্ধ • ${blocked.size}টি app ব্লক করা"
         } else {
-            "সুরক্ষা বন্ধ • 🚫 ${blocked.size}টি app ব্লক করা"
+            "সুরক্ষা বন্ধ • ${blocked.size}টি app ব্লক করা"
         }
 
-        fun mark(on: Boolean) = if (on) "✅ চালু" else "❌ বন্ধ"
+        fun mark(on: Boolean) = if (on) "চালু" else "বন্ধ"
         tvStatus.text = buildString {
-            appendLine("🛡️ আপনার ব্রাউজিং এখন আরও নিরাপদ")
+            appendLine("আপনার ব্রাউজিং এখন আরও নিরাপদ")
             appendLine("Accessibility: " + mark(accessibilityOn()))
             appendLine("Overlay: " + mark(Settings.canDrawOverlays(this@MainActivity)))
             appendLine("Device Admin: " + mark(dpm.isAdminActive(admin)))
@@ -467,7 +514,7 @@ class MainActivity : AppCompatActivity() {
             appendLine("Usage Access: " + mark(UsageStatsHelper.hasUsageAccess(this@MainActivity)))
             appendLine("Protection: " + mark(protection))
             if (Prefs.focusActive(this@MainActivity)) {
-                appendLine("🔒 Focus Lock: $focusLeft মিনিট বাকি")
+                appendLine("Focus Lock: $focusLeft মিনিট বাকি")
             }
         }.trimEnd()
 
@@ -483,7 +530,7 @@ class MainActivity : AppCompatActivity() {
             val names = blocked.map { pkg -> appLabel(pkg) to pkg }
                 .sortedBy { it.first.lowercase() }
             buildString {
-                appendLine("🚫 ব্লক করা app: ${blocked.size}টি")
+                appendLine("ব্লক করা app: ${blocked.size}টি")
                 names.forEach { (label, pkg) -> appendLine("• $label  ($pkg)") }
             }.trimEnd()
         }
@@ -492,13 +539,13 @@ class MainActivity : AppCompatActivity() {
         else kws.sorted().joinToString("\n") { "- $it" }
         tvScheduleInfo.text = buildString {
             appendLine(
-                "🟢 Start: ${formatTime(Prefs.scheduleStartMinutes(this@MainActivity))}" +
-                    "   🔴 End: ${formatTime(Prefs.scheduleEndMinutes(this@MainActivity))}"
+                "Start: ${formatTime(Prefs.scheduleStartMinutes(this@MainActivity))}" +
+                    "   End: ${formatTime(Prefs.scheduleEndMinutes(this@MainActivity))}"
             )
             append(
                 when {
                     !Prefs.scheduleEnabled(this@MainActivity) -> "Schedule বন্ধ আছে"
-                    Prefs.inScheduleWindow(this@MainActivity) -> "এখন ব্লক সক্রিয় 🔒"
+                    Prefs.inScheduleWindow(this@MainActivity) -> "এখন ব্লক সক্রিয় "
                     else -> "এখন ব্লক সক্রিয় নয়"
                 }
             )

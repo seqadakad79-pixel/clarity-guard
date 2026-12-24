@@ -80,7 +80,7 @@ class ScheduleActivity : AppCompatActivity() {
             switchMain.isChecked = true
             Toast.makeText(
                 this,
-                if (Prefs.inScheduleWindow(this)) "🚫 Schedule Block সক্রিয়"
+                if (Prefs.inScheduleWindow(this)) "Schedule Block সক্রিয়"
                 else "Schedule চালু হলো — নির্ধারিত সময়ে ব্লক হবে",
                 Toast.LENGTH_LONG
             ).show()
@@ -125,10 +125,10 @@ class ScheduleActivity : AppCompatActivity() {
         tvEnd.text = formatTime(end)
         val state = when {
             !Prefs.scheduleEnabled(this) -> "Schedule বন্ধ আছে"
-            Prefs.inScheduleWindow(this) -> "এখন ব্লক সক্রিয় 🔒"
+            Prefs.inScheduleWindow(this) -> "এখন ব্লক সক্রিয় "
             else -> "এখন ব্লক সক্রিয় নয়"
         }
-        tvSummary.text = "🟢 Start: ${formatTime(start)}   🔴 End: ${formatTime(end)}\n$state"
+        tvSummary.text = "Start: ${formatTime(start)}   End: ${formatTime(end)}\n$state"
 
         container.removeAllViews()
         val blocked = Prefs.blockedPackages(this)
@@ -149,7 +149,7 @@ class ScheduleActivity : AppCompatActivity() {
                 val set = Prefs.blockedPackages(this)
                 set.remove(pkg)
                 Prefs.setBlockedPackages(this, set)
-                Toast.makeText(this, "✅ $label ব্লক উঠল", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "$label ব্লক উঠল", Toast.LENGTH_SHORT).show()
                 refresh()
             }
             container.addView(row)

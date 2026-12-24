@@ -12,7 +12,9 @@
         android:id="@+id/imgIcon"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:contentDescription="App icon" />
+        android:background="@drawable/bg_circle_gray"
+        android:contentDescription="App icon"
+        android:padding="5dp" />
 
     <LinearLayout
         android:layout_width="0dp"

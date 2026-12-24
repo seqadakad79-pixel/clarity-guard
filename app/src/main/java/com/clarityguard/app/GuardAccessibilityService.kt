@@ -35,6 +35,11 @@ class GuardAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // Enforce current state immediately instead of waiting for the
+        // first event (important right after a restart).
+        Prefs.applyLauncherVisibility(this)
+        Prefs.rearmFocusAlarm(this)
+        Prefs.scheduleWatchdog(this)
     }
 
     override fun onInterrupt() {

@@ -19,38 +19,58 @@
             android:paddingRight="16dp"
             android:paddingBottom="96dp">
 
-            <!-- Home header -->
+            <!-- Premium gradient hero -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_hero_gradient"
+                android:elevation="4dp"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingLeft="20dp"
+                android:paddingTop="22dp"
+                android:paddingRight="16dp"
+                android:paddingBottom="22dp">
 
                 <ImageView
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:background="@drawable/bg_icon_circle"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:background="@drawable/bg_circle_blue"
                     android:contentDescription="@string/app_name"
-                    android:padding="7dp"
-                    android:src="@drawable/ic_shield" />
+                    android:padding="12dp"
+                    android:src="@drawable/ic_shield_check" />
 
-                <TextView
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="10dp"
+                    android:layout_marginLeft="14dp"
                     android:layout_weight="1"
-                    android:text="Clarity Guard"
-                    android:textColor="@color/guard_text"
-                    android:textSize="21sp"
-                    android:textStyle="bold" />
+                    android:orientation="vertical">
 
-                <TextView
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Clarity Guard"
+                        android:textColor="@color/white"
+                        android:textSize="24sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="নিজেকে নিয়ন্ত্রণে রাখুন, ফোকাসড জীবন গড়ুন"
+                        android:textColor="#CFE6FF"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <ImageView
                     android:id="@+id/btnSettingsGear"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:gravity="center"
-                    android:text="⚙️"
-                    android:textSize="24sp" />
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:background="@drawable/bg_circle_blue"
+                    android:contentDescription="সেটিংস"
+                    android:padding="11dp"
+                    android:src="@drawable/ic_sliders" />
             </LinearLayout>
 
             <!-- Status card -->
@@ -122,11 +142,11 @@
 
                     <LinearLayout android:id="@+id/cardOneTime" android:layout_width="0dp"
                         android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginRight="10dp"
-                        android:background="@drawable/bg_card" android:elevation="2dp"
-                        android:orientation="vertical" android:padding="16dp">
-                        <TextView android:layout_width="48dp" android:layout_height="48dp"
-                            android:background="@drawable/bg_icon_circle" android:gravity="center"
-                            android:text="🚫" android:textSize="22sp" />
+                        android:background="@drawable/bg_card_ripple" android:elevation="3dp"
+                        android:orientation="vertical" android:padding="18dp">
+                        <ImageView android:layout_width="52dp" android:layout_height="52dp"
+                            android:background="@drawable/bg_circle_red" android:contentDescription=""
+                            android:padding="13dp" android:src="@drawable/ic_ban" />
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:layout_marginTop="12dp" android:text="One Time Block"
                             android:textColor="@color/guard_text" android:textSize="16sp"
@@ -137,11 +157,11 @@
 
                     <LinearLayout android:id="@+id/cardSchedule" android:layout_width="0dp"
                         android:layout_height="wrap_content" android:layout_weight="1"
-                        android:background="@drawable/bg_card" android:elevation="2dp"
-                        android:orientation="vertical" android:padding="16dp">
-                        <TextView android:layout_width="48dp" android:layout_height="48dp"
-                            android:background="@drawable/bg_icon_circle" android:gravity="center"
-                            android:text="⏰" android:textSize="22sp" />
+                        android:background="@drawable/bg_card_ripple" android:elevation="3dp"
+                        android:orientation="vertical" android:padding="18dp">
+                        <ImageView android:layout_width="52dp" android:layout_height="52dp"
+                            android:background="@drawable/bg_circle_violet" android:contentDescription=""
+                            android:padding="13dp" android:src="@drawable/ic_calendar_clock" />
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:layout_marginTop="12dp" android:text="Schedule Block"
                             android:textColor="@color/guard_text" android:textSize="16sp"
@@ -159,11 +179,11 @@
 
                     <LinearLayout android:id="@+id/cardDashboard" android:layout_width="0dp"
                         android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginRight="10dp"
-                        android:background="@drawable/bg_card" android:elevation="2dp"
-                        android:orientation="vertical" android:padding="16dp">
-                        <TextView android:layout_width="48dp" android:layout_height="48dp"
-                            android:background="@drawable/bg_icon_circle" android:gravity="center"
-                            android:text="📊" android:textSize="22sp" />
+                        android:background="@drawable/bg_card_ripple" android:elevation="3dp"
+                        android:orientation="vertical" android:padding="18dp">
+                        <ImageView android:layout_width="52dp" android:layout_height="52dp"
+                            android:background="@drawable/bg_circle_teal" android:contentDescription=""
+                            android:padding="13dp" android:src="@drawable/ic_chart" />
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:layout_marginTop="12dp" android:text="Activity Dashboard"
                             android:textColor="@color/guard_text" android:textSize="16sp"
@@ -174,11 +194,11 @@
 
                     <LinearLayout android:id="@+id/cardFocus" android:layout_width="0dp"
                         android:layout_height="wrap_content" android:layout_weight="1"
-                        android:background="@drawable/bg_card" android:elevation="2dp"
-                        android:orientation="vertical" android:padding="16dp">
-                        <TextView android:layout_width="48dp" android:layout_height="48dp"
-                            android:background="@drawable/bg_icon_circle" android:gravity="center"
-                            android:text="🔒" android:textSize="22sp" />
+                        android:background="@drawable/bg_card_ripple" android:elevation="3dp"
+                        android:orientation="vertical" android:padding="18dp">
+                        <ImageView android:layout_width="52dp" android:layout_height="52dp"
+                            android:background="@drawable/bg_circle_amber" android:contentDescription=""
+                            android:padding="13dp" android:src="@drawable/ic_lock" />
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                             android:layout_marginTop="12dp" android:text="Focus Lock"
                             android:textColor="@color/guard_text" android:textSize="16sp"
@@ -206,9 +226,9 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center_vertical" android:orientation="horizontal"
                     android:paddingTop="10dp" android:paddingBottom="10dp">
-                    <TextView android:layout_width="46dp" android:layout_height="46dp"
-                        android:background="@drawable/bg_icon_circle" android:gravity="center"
-                        android:text="🛡️" android:textSize="20sp" />
+                    <ImageView android:layout_width="48dp" android:layout_height="48dp"
+                        android:background="@drawable/bg_circle_blue" android:contentDescription=""
+                        android:padding="12dp" android:src="@drawable/ic_shield_check" />
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                         android:layout_marginLeft="12dp" android:layout_weight="1"
                         android:orientation="vertical">
@@ -226,9 +246,9 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center_vertical" android:orientation="horizontal"
                     android:paddingTop="10dp" android:paddingBottom="10dp">
-                    <TextView android:layout_width="46dp" android:layout_height="46dp"
-                        android:background="@drawable/bg_icon_circle" android:gravity="center"
-                        android:text="🔤" android:textSize="20sp" />
+                    <ImageView android:layout_width="48dp" android:layout_height="48dp"
+                        android:background="@drawable/bg_circle_indigo" android:contentDescription=""
+                        android:padding="12dp" android:src="@drawable/ic_globe" />
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                         android:layout_marginLeft="12dp" android:layout_weight="1"
                         android:orientation="vertical">
@@ -246,9 +266,9 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center_vertical" android:orientation="horizontal"
                     android:paddingTop="10dp" android:paddingBottom="10dp">
-                    <TextView android:layout_width="46dp" android:layout_height="46dp"
-                        android:background="@drawable/bg_icon_circle" android:gravity="center"
-                        android:text="🔒" android:textSize="20sp" />
+                    <ImageView android:layout_width="48dp" android:layout_height="48dp"
+                        android:background="@drawable/bg_circle_amber" android:contentDescription=""
+                        android:padding="12dp" android:src="@drawable/ic_lock" />
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                         android:layout_marginLeft="12dp" android:layout_weight="1"
                         android:orientation="vertical">
@@ -266,9 +286,9 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center_vertical" android:orientation="horizontal"
                     android:paddingTop="10dp" android:paddingBottom="10dp">
-                    <TextView android:layout_width="46dp" android:layout_height="46dp"
-                        android:background="@drawable/bg_icon_circle" android:gravity="center"
-                        android:text="✈️" android:textSize="20sp" />
+                    <ImageView android:layout_width="48dp" android:layout_height="48dp"
+                        android:background="@drawable/bg_circle_sky" android:contentDescription=""
+                        android:padding="12dp" android:src="@drawable/ic_telegram" />
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                         android:layout_marginLeft="12dp" android:layout_weight="1"
                         android:orientation="vertical">
@@ -286,9 +306,9 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center_vertical" android:orientation="horizontal"
                     android:paddingTop="10dp" android:paddingBottom="10dp">
-                    <TextView android:layout_width="46dp" android:layout_height="46dp"
-                        android:background="@drawable/bg_icon_circle" android:gravity="center"
-                        android:text="📘" android:textSize="20sp" />
+                    <ImageView android:layout_width="48dp" android:layout_height="48dp"
+                        android:background="@drawable/bg_circle_blue" android:contentDescription=""
+                        android:padding="12dp" android:src="@drawable/ic_facebook_reels" />
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                         android:layout_marginLeft="12dp" android:layout_weight="1"
                         android:orientation="vertical">
@@ -306,9 +326,9 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center_vertical" android:orientation="horizontal"
                     android:paddingTop="10dp" android:paddingBottom="10dp">
-                    <TextView android:layout_width="46dp" android:layout_height="46dp"
-                        android:background="@drawable/bg_icon_circle" android:gravity="center"
-                        android:text="📸" android:textSize="20sp" />
+                    <ImageView android:layout_width="48dp" android:layout_height="48dp"
+                        android:background="@drawable/bg_circle_pink" android:contentDescription=""
+                        android:padding="12dp" android:src="@drawable/ic_instagram" />
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                         android:layout_marginLeft="12dp" android:layout_weight="1"
                         android:orientation="vertical">
@@ -326,9 +346,9 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center_vertical" android:orientation="horizontal"
                     android:paddingTop="10dp" android:paddingBottom="10dp">
-                    <TextView android:layout_width="46dp" android:layout_height="46dp"
-                        android:background="@drawable/bg_icon_circle" android:gravity="center"
-                        android:text="▶️" android:textSize="20sp" />
+                    <ImageView android:layout_width="48dp" android:layout_height="48dp"
+                        android:background="@drawable/bg_circle_red" android:contentDescription=""
+                        android:padding="12dp" android:src="@drawable/ic_youtube_shorts" />
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                         android:layout_marginLeft="12dp" android:layout_weight="1"
                         android:orientation="vertical">
@@ -346,9 +366,9 @@
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:gravity="center_vertical" android:orientation="horizontal"
                     android:paddingTop="10dp" android:paddingBottom="10dp">
-                    <TextView android:layout_width="46dp" android:layout_height="46dp"
-                        android:background="@drawable/bg_icon_circle" android:gravity="center"
-                        android:text="🎵" android:textSize="20sp" />
+                    <ImageView android:layout_width="48dp" android:layout_height="48dp"
+                        android:background="@drawable/bg_circle_gray" android:contentDescription=""
+                        android:padding="12dp" android:src="@drawable/ic_tiktok" />
                     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                         android:layout_marginLeft="12dp" android:layout_weight="1"
                         android:orientation="vertical">
@@ -377,13 +397,13 @@
                 <TextView style="@style/GuardSectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="✅ Permission setup" />
+                    android:text="Permission setup" />
 
                 <TextView style="@style/GuardHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="সবগুলো চালু থাকলে ব্লক সবচেয়ে ভালো কাজ করবে। উপরের অবস্থায় ✅ দেখলেই বুঝবে চালু আছে।" />
+                    android:text="সবগুলো চালু থাকলে ব্লক সবচেয়ে ভালো কাজ করবে। উপরের অবস্থায় দেখলেই বুঝবে চালু আছে।" />
 
                 <Button android:id="@+id/btnAccessibility" style="@style/GuardSoftButton"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -407,6 +427,35 @@
                     android:text="5. Usage Access (স্ক্রিন টাইমের জন্য)" />
             </LinearLayout>
 
+
+            <!-- Restart / autostart guidance -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_card"
+                android:elevation="3dp"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView style="@style/GuardSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Restart-এর পর দ্রুত চালু" />
+
+                <TextView style="@style/GuardHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingMultiplier="1.35"
+                    android:text="ফোন restart হলে একবার PIN দিয়ে unlock করো — তার আগে Android app-দের সীমিত রাখে। তারপরও দেরি হলে Autostart চালু করো: Xiaomi/Redmi: Settings → Apps → Clarity Guard → Autostart ON. Oppo/Realme: Settings → App management → Clarity Guard → Allow auto startup. Vivo: Settings → Apps → Clarity Guard → Autostart ON. Samsung: Settings → Apps → Clarity Guard → Battery → Unrestricted. কিছু ফোনে Accessibility ফিরতে ১-২ মিনিট লাগতেই পারে।" />
+
+                <Button android:id="@+id/btnAutostart" style="@style/GuardSoftButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Autostart settings খোলো" />
+            </LinearLayout>
+
             <!-- App blocker -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -420,7 +469,7 @@
                 <TextView style="@style/GuardSectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🚫 App Block" />
+                    android:text="App Block" />
 
                 <TextView style="@style/GuardHint"
                     android:layout_width="match_parent"
@@ -431,7 +480,7 @@
                 <Button android:id="@+id/btnAppPicker" style="@style/GuardPrimaryButton"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:text="📱 ডিভাইস থেকে app বেছে ব্লক করো" />
+                    android:text="ডিভাইস থেকে app বেছে ব্লক করো" />
 
                 <TextView
                     android:id="@+id/tvBlocklist"
@@ -446,7 +495,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="⚠️ জনপ্রিয় অ্যাপস ও ব্লক"
+                    android:text="জনপ্রিয় অ্যাপস ও ব্লক"
                     android:textColor="@color/guard_text"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -462,7 +511,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="✏️ কাস্টম প্যাকেজ যোগ করুন" />
+                    android:text="কাস্টম প্যাকেজ যোগ করুন" />
 
                 <EditText android:id="@+id/etPackage" style="@style/GuardInput"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -473,7 +522,7 @@
                 <Button android:id="@+id/btnAddPackage" style="@style/GuardRedButton"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="🔒 ব্লকলিস্টে যোগ করুন" />
+                    android:text="ব্লকলিস্টে যোগ করুন" />
 
                 <Button android:id="@+id/btnClearPackages" style="@style/GuardSoftButton"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -494,7 +543,7 @@
                 <TextView style="@style/GuardSectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🔤 Keyword / Domain Blocker" />
+                    android:text="Keyword / Domain Blocker" />
 
                 <EditText android:id="@+id/etKeyword" style="@style/GuardInput"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -530,7 +579,7 @@
                 <TextView style="@style/GuardSectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🕘 Schedule Block" />
+                    android:text="Schedule Block" />
 
                 <TextView
                     android:id="@+id/tvScheduleInfo"
@@ -560,7 +609,7 @@
                 <TextView style="@style/GuardSectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🔒 Focus Lock" />
+                    android:text="Focus Lock" />
 
                 <TextView style="@style/GuardHint"
                     android:layout_width="match_parent"
@@ -577,7 +626,7 @@
                 <Switch android:id="@+id/switchHideInFocus" style="@style/GuardSwitch"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="🫥 Focus মোডে app hide করো (icon + recents)" />
+                    android:text="Focus মোডে app hide করো (icon + recents)" />
 
                 <TextView style="@style/GuardHint"
                     android:layout_width="match_parent"
@@ -603,7 +652,7 @@
                 <TextView style="@style/GuardSectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="🔑 PIN ও Power Off Block" />
+                    android:text="PIN ও Power Off Block" />
 
                 <EditText android:id="@+id/etPin" style="@style/GuardInput"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -627,7 +676,7 @@
 
                 <Switch android:id="@+id/switchPowerSchedule" style="@style/GuardSwitch"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:text="🕙 শুধু schedule অনুযায়ী Power Off ব্লক" />
+                    android:text="শুধু schedule অনুযায়ী Power Off ব্লক" />
 
                 <TextView style="@style/GuardHint"
                     android:layout_width="match_parent"
@@ -668,7 +717,7 @@
                 <TextView style="@style/GuardSectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="📊 Weekly Report" />
+                    android:text="Weekly Report" />
 
                 <TextView
                     android:id="@+id/tvReport"
@@ -687,7 +736,7 @@
                 <Button android:id="@+id/btnOpenScreenTime" style="@style/GuardPrimaryButton"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="⏱️ অ্যাপ স্ক্রিন টাইম" />
+                    android:text="⏱অ্যাপ স্ক্রিন টাইম" />
             </LinearLayout>
 
         </LinearLayout>
@@ -703,37 +752,73 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
+        <LinearLayout
             android:id="@+id/btnNavHome"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="🏠&#10;HOME"
-            android:textColor="@color/guard_blue"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
 
-        <TextView
+            <ImageView
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:contentDescription=""
+                android:src="@drawable/ic_home" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="HOME"
+                android:textColor="@color/guard_blue"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/btnNavScreenTime"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="⏱️&#10;স্ক্রিন টাইম"
-            android:textColor="@color/guard_muted"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
 
-        <TextView
+            <ImageView
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:contentDescription=""
+                android:src="@drawable/ic_timer" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="স্ক্রিন টাইম"
+                android:textColor="@color/guard_muted"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/btnNavSettings"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:gravity="center"
-            android:text="⚙️&#10;সেটিংস"
-            android:textColor="@color/guard_muted"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:contentDescription=""
+                android:src="@drawable/ic_sliders" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="সেটিংস"
+                android:textColor="@color/guard_muted"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

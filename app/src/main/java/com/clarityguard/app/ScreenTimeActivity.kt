@@ -167,8 +167,8 @@ class ScreenTimeActivity : AppCompatActivity() {
         adapter.notifyDataSetChanged()
         Toast.makeText(
             this,
-            if (minutes == null) "✅ ${item.label}-এর সীমা উঠল"
-            else "⏱️ ${item.label}: দিনে ${formatMinutes(minutes)}",
+            if (minutes == null) "${item.label}-এর সীমা উঠল"
+            else "⏱${item.label}: দিনে ${formatMinutes(minutes)}",
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -218,7 +218,7 @@ class ScreenTimeActivity : AppCompatActivity() {
             val limit = item.limitMinutes
             holder.usage.text = if (limit != null) {
                 "${formatMinutes(item.usedMinutes)} / ${formatMinutes(limit)}" +
-                    if (item.usedMinutes >= limit) "  •  🚫 শেষ" else ""
+                    if (item.usedMinutes >= limit) "  •  শেষ" else ""
             } else {
                 "আজ ব্যবহার: ${formatMinutes(item.usedMinutes)}"
             }
@@ -227,8 +227,8 @@ class ScreenTimeActivity : AppCompatActivity() {
             } else {
                 0
             }
-            holder.chip.text = if (limit != null) "🕐 ${formatMinutes(limit)}"
-            else "🕐 সীমা নেই — tap করে সেট করো"
+            holder.chip.text = if (limit != null) "${formatMinutes(limit)}"
+            else "সীমা নেই — tap করে সেট করো"
 
             holder.switch.setOnCheckedChangeListener(null)
             holder.switch.isChecked = limit != null

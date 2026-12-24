@@ -87,7 +87,7 @@ class FocusLockActivity : AppCompatActivity() {
     private fun startFocus(minutes: Long) {
         Prefs.setFocusEnd(this, System.currentTimeMillis() + minutes * 60_000L)
         Prefs.setProtectionEnabled(this, true)
-        Toast.makeText(this, "🔒 Focus Lock শুরু: $minutes মিনিট", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Focus Lock শুরু: $minutes মিনিট", Toast.LENGTH_SHORT).show()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
     }

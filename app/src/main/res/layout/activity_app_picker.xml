@@ -18,7 +18,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="📱 App বেছে ব্লক করো"
+            android:text="App বেছে ব্লক করো"
             android:textColor="@color/white"
             android:textSize="23sp"
             android:textStyle="bold" />
@@ -41,7 +41,7 @@
         android:layout_marginLeft="16dp"
         android:layout_marginTop="14dp"
         android:layout_marginRight="16dp"
-        android:hint="🔍 App খুঁজো (নাম লিখো)"
+        android:hint="App খুঁজো (নাম লিখো)"
         android:inputType="text"
         android:singleLine="true" />
 
