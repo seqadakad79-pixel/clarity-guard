@@ -157,7 +157,15 @@ class DangerHomeActivity : Activity() {
     private fun buildUi(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation
+                    .TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#060B1C"),
+                    Color.BLACK,
+                    Color.parseColor("#0D0618")
+                )
+            )
         }
         // Page 1
         page1 = column()
@@ -177,7 +185,7 @@ class DangerHomeActivity : Activity() {
                 LinearLayout.LayoutParams.MATCH_PARENT, 10
             ).apply { setMargins(60, 28, 60, 12) }
         }
-        tvRemaining = text("", 16f, bold = true).apply {
+        tvRemaining = text("", 13f, bold = true).apply {
             typeface = android.graphics.Typeface.MONOSPACE
         }
         page1.addView(tvClock)
@@ -255,6 +263,9 @@ class DangerHomeActivity : Activity() {
         dots.addView(dot1)
         dots.addView(dot2)
         root.addView(dots)
+        root.addView(text(
+            "Created by Ruhan", 11f, Color.parseColor("#5E5E66")
+        ).apply { setPadding(0, 0, 0, 14) })
         return root
     }
 

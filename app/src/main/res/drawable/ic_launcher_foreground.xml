@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- soft glow ring -->
+    <path
+        android:fillColor="#2E6BFF"
+        android:fillAlpha="0.22"
+        android:pathData="M54,10 m-40,0 a40,40 0 1,0 80,0 a40,40 0 1,0 -80,0" />
+    <!-- gradient shield -->
+    <path android:pathData="M54,16 L84,27 L84,51 C84,71 71,85 54,93 C37,85 24,71 24,51 L24,27 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="24" android:startY="16"
+                android:endX="84" android:endY="93"
+                android:type="linear">
+                <item android:offset="0" android:color="#4DA3FF" />
+                <item android:offset="0.55" android:color="#2563EB" />
+                <item android:offset="1" android:color="#7C3AED" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- inner shield highlight -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.16"
+        android:pathData="M54,23 L77,31.5 L77,51 C77,66 67,77 54,84 C41,77 31,66 31,51 L31,31.5 Z" />
+    <!-- check -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48.5,68 L35,54.5 L40.5,49 L48.5,57 L68,37.5 L73.5,43 Z" />
+    <!-- sparkle -->
+    <path
+        android:fillColor="#7DF9C8"
+        android:pathData="M82,14 L84.2,20.8 L91,23 L84.2,25.2 L82,32 L79.8,25.2 L73,23 L79.8,20.8 Z" />
+</vector>

@@ -124,9 +124,11 @@ class MainActivity : Activity() {
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(36, 28, 36, 28)
+        elevation = 6f
         background = GradientDrawable().apply {
-            cornerRadius = 44f
+            cornerRadius = 48f
             setColor(Color.WHITE)
+            setStroke(2, Color.parseColor("#E3EAF6"))
         }
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -142,10 +144,16 @@ class MainActivity : Activity() {
             textSize = 15f
             setTextColor(if (primary) Color.WHITE
                          else Color.parseColor("#0B5ED7"))
-            background = GradientDrawable().apply {
+            background = if (primary) GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    Color.parseColor("#2563EB"),
+                    Color.parseColor("#7C3AED")
+                )
+            ).apply { cornerRadius = 40f }
+            else GradientDrawable().apply {
                 cornerRadius = 40f
-                setColor(if (primary) Color.parseColor("#0B5ED7")
-                         else Color.parseColor("#E8F0FE"))
+                setColor(Color.parseColor("#E8F0FE"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 130
@@ -181,7 +189,19 @@ class MainActivity : Activity() {
 
     private fun build() {
         root.removeAllViews()
-        root.addView(label("Clarity Guard", 30f, bold = true))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 8, 0, 4)
+        }
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_foreground)
+            layoutParams = LinearLayout.LayoutParams(150, 150)
+        })
+        header.addView(label("Clarity Guard", 30f, bold = true).apply {
+            setPadding(24, 0, 0, 0)
+        })
+        root.addView(header)
         root.addView(label(
             "Danger Lock - Stay Focus Your Goal", 15f,
             color = Color.parseColor("#5F6B7A")
@@ -337,6 +357,13 @@ class MainActivity : Activity() {
                 "off-time counts.", 13f,
             color = Color.parseColor("#5F6B7A")
         ))
+        root.addView(label(
+            "Created by Ruhan", 12f,
+            color = Color.parseColor("#8E97A5")
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 36, 0, 12)
+        })
     }
 
     private fun switchRow(
@@ -736,7 +763,7 @@ class WarningActivity : Activity() {
         root.addView(t("WARNING", 20f, bold = true,
             color = Color.parseColor("#FF453A")))
         root.addView(t("Danger Lock starts in", 22f, bold = true))
-        tvCount = t("10", 96f, bold = true).apply {
+        tvCount = t("10", 64f, bold = true).apply {
             typeface = android.graphics.Typeface.MONOSPACE
         }
         root.addView(tvCount)
