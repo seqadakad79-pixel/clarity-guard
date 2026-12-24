@@ -11,7 +11,12 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -73,12 +78,26 @@ object QuickToggles {
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(4))
         }
+        val dataLabel = arrayOf<TextView?>(null)
+        val wifiLabel = arrayOf<TextView?>(null)
         row.addView(toggleCell(activity, R.drawable.ic_data, "Mobile Data") {
-            openInternetPanel(activity)
-        })
+            toggleMobileData(activity)
+            refreshStates(activity, dataLabel[0], wifiLabel[0])
+        }.also { dataLabel[0] = it.findViewWithTag("toggleLabel") })
         row.addView(toggleCell(activity, R.drawable.ic_wifi, "Wi-Fi") {
-            openInternetPanel(activity)
-        })
+            toggleWifi(activity)
+            refreshStates(activity, dataLabel[0], wifiLabel[0])
+        }.also { wifiLabel[0] = it.findViewWithTag("toggleLabel") })
+        refreshStates(activity, dataLabel[0], wifiLabel[0])
+        // Keep On/Off state fresh while the screen is open.
+        val refresher = object : Runnable {
+            override fun run() {
+                if (activity.isFinishing || activity.isDestroyed) return
+                refreshStates(activity, dataLabel[0], wifiLabel[0])
+                Handler(Looper.getMainLooper()).postDelayed(this, 2_000L)
+            }
+        }
+        Handler(Looper.getMainLooper()).postDelayed(refresher, 2_000L)
         row.addView(toggleCell(activity, R.drawable.ic_bluetooth, "Bluetooth") {
             toggleBluetooth(activity)
         })
@@ -162,6 +181,7 @@ object QuickToggles {
             layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
         })
         cell.addView(TextView(activity).apply {
+            tag = "toggleLabel"
             text = label
             textSize = 12f
             gravity = Gravity.CENTER
@@ -174,6 +194,89 @@ object QuickToggles {
     private fun currentWindowBrightness(activity: Activity): Int {
         val b = activity.window.attributes.screenBrightness
         return if (b in 0.03f..1f) (b * 100).toInt() else 70
+    }
+
+    /** Live On/Off state under Mobile Data / Wi-Fi, like the Torch. */
+    private fun refreshStates(
+        activity: Activity, dataLabel: TextView?, wifiLabel: TextView?
+    ) {
+        try {
+            dataLabel?.text =
+                "Mobile Data\n" + if (mobileDataOn(activity)) "On" else "Off"
+            wifiLabel?.text =
+                "Wi-Fi\n" + if (wifiOn(activity)) "On" else "Off"
+        } catch (e: Exception) {
+            // State text is cosmetic; never crash the Danger screen.
+        }
+    }
+
+    fun mobileDataOn(activity: Activity): Boolean {
+        return try {
+            val cm = activity.getSystemService(Context.CONNECTIVITY_SERVICE)
+                as ConnectivityManager
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun wifiOn(activity: Activity): Boolean {
+        return try {
+            val wm = activity.applicationContext
+                .getSystemService(Context.WIFI_SERVICE) as WifiManager
+            wm.isWifiEnabled
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Mobile Data like the Torch (v1.3.6): a normal app cannot toggle
+     * mobile data directly, so one tap opens the system Internet panel
+     * (exempt from Danger blocking) and the accessibility service
+     * auto-clicks the Mobile data switch, then returns here. If the
+     * auto-click cannot find the switch, the panel stays open for a
+     * manual tap — it is never blocked.
+     */
+    fun toggleMobileData(activity: Activity) {
+        Prefs.grantDataToggleIntent(activity)
+        openInternetPanel(activity)
+        Toast.makeText(
+            activity,
+            if (mobileDataOn(activity)) "Turning mobile data off"
+            else "Turning mobile data on",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    /** Wi-Fi: direct toggle before Android 10, system panel after. */
+    fun toggleWifi(activity: Activity) {
+        if (Build.VERSION.SDK_INT < 29) {
+            try {
+                val wm = activity.applicationContext
+                    .getSystemService(Context.WIFI_SERVICE) as WifiManager
+                @Suppress("DEPRECATION")
+                wm.isWifiEnabled = !wm.isWifiEnabled
+                Toast.makeText(
+                    activity,
+                    if (wm.isWifiEnabled) "Wi-Fi on" else "Wi-Fi off",
+                    Toast.LENGTH_SHORT
+                ).show()
+                return
+            } catch (e: Exception) {
+                Prefs.recordError(activity, "wifiToggle", e)
+            }
+        }
+        Prefs.grantPanelGrace(activity)
+        try {
+            activity.startActivity(Intent(Settings.Panel.ACTION_WIFI))
+            return
+        } catch (e: Exception) {
+            // Fall through to the internet panel.
+        }
+        openInternetPanel(activity)
     }
 
     /**

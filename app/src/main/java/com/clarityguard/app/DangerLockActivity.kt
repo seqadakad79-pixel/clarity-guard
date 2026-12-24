@@ -8,13 +8,16 @@ import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.GestureDetector
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.GridView
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -43,6 +46,16 @@ class DangerLockActivity : AppCompatActivity() {
     private lateinit var tvState: TextView
     private lateinit var tvAllowedLabel: TextView
     private lateinit var gridApps: GridView
+    private lateinit var gridApps2: GridView
+    private lateinit var page1: View
+    private lateinit var page2: View
+    private lateinit var dot1: TextView
+    private lateinit var dot2: TextView
+    private lateinit var swipeHint: TextView
+    private lateinit var ring: ProgressBar
+    private lateinit var tvBattery: TextView
+    private lateinit var tvPage2Meta: TextView
+    private var currentPage = 0
     private lateinit var tvEmpty: TextView
     private lateinit var btnClose: Button
     private lateinit var tvMeta: TextView
@@ -75,6 +88,15 @@ class DangerLockActivity : AppCompatActivity() {
         tvState = findViewById(R.id.tvDangerState)
         tvAllowedLabel = findViewById(R.id.tvDangerAllowedLabel)
         gridApps = findViewById(R.id.gridDangerApps)
+        gridApps2 = findViewById(R.id.gridDangerApps2)
+        page1 = findViewById(R.id.dangerPage1)
+        page2 = findViewById(R.id.dangerPage2)
+        dot1 = findViewById(R.id.dangerDot1)
+        dot2 = findViewById(R.id.dangerDot2)
+        swipeHint = findViewById(R.id.tvDangerSwipeHint)
+        ring = findViewById(R.id.dangerRing)
+        tvBattery = findViewById(R.id.tvDangerBattery)
+        tvPage2Meta = findViewById(R.id.tvDangerPage2Meta)
         tvEmpty = findViewById(R.id.tvDangerEmpty)
         btnClose = findViewById(R.id.btnCloseDanger)
         tvMeta = findViewById(R.id.tvDangerMeta)
@@ -87,10 +109,16 @@ class DangerLockActivity : AppCompatActivity() {
             Prefs.recordError(this, "dangerToggles", e)
         }
 
-        gridApps.adapter = AllowedAdapter()
+        gridApps.adapter = AllowedAdapter(page = 0)
+        gridApps2.adapter = AllowedAdapter(page = 1)
         gridApps.setOnItemClickListener { _, _, position, _ ->
-            allowedApps.getOrNull(position)?.let { launchApp(it) }
+            pageApps(0).getOrNull(position)?.let { launchApp(it) }
         }
+        gridApps2.setOnItemClickListener { _, _, position, _ ->
+            pageApps(1).getOrNull(position)?.let { launchApp(it) }
+        }
+        setupPaging()
+        showPage(0, animate = false)
         btnClose.setOnClickListener { finish() }
 
         wasActive = Prefs.dangerLockActive(this)
@@ -130,6 +158,68 @@ class DangerLockActivity : AppCompatActivity() {
         }
     }
 
+    // ------------------------------------------------- 2-page Danger Home
+
+    /** Page 1 shows the first 8 allowed apps, page 2 the rest. */
+    private fun pageApps(page: Int): List<AllowedApp> =
+        if (page == 0) allowedApps.take(8) else allowedApps.drop(8)
+
+    private fun setupPaging() {
+        val detector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onFling(
+                    e1: MotionEvent?, e2: MotionEvent,
+                    velocityX: Float, velocityY: Float
+                ): Boolean {
+                    if (e1 == null) return false
+                    val dx = e2.x - e1.x
+                    val dy = e2.y - e1.y
+                    if (kotlin.math.abs(dx) > 90 &&
+                        kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.4
+                    ) {
+                        if (dx < 0 && currentPage == 0) showPage(1)
+                        else if (dx > 0 && currentPage == 1) showPage(0)
+                        return true
+                    }
+                    return false
+                }
+            }
+        )
+        findViewById<View>(R.id.dangerPages).setOnTouchListener { _, ev ->
+            detector.onTouchEvent(ev)
+            false
+        }
+        dot1.setOnClickListener { showPage(0) }
+        dot2.setOnClickListener { showPage(1) }
+    }
+
+    private fun showPage(page: Int, animate: Boolean = true) {
+        currentPage = page
+        val show = if (page == 0) page1 else page2
+        val hide = if (page == 0) page2 else page1
+        hide.visibility = View.GONE
+        show.visibility = View.VISIBLE
+        if (animate) {
+            val w = resources.displayMetrics.widthPixels.toFloat()
+            show.translationX = if (page == 1) w * 0.35f else -w * 0.35f
+            show.alpha = 0.4f
+            show.animate().translationX(0f).alpha(1f).setDuration(260L)
+                .start()
+        }
+        dot1.setTextColor(
+            if (page == 0) Color.WHITE else Color.parseColor("#7A4A50")
+        )
+        dot2.setTextColor(
+            if (page == 1) Color.WHITE else Color.parseColor("#7A4A50")
+        )
+        swipeHint.text = if (page == 0) {
+            "Swipe for Control Center"
+        } else {
+            "Swipe back for countdown"
+        }
+    }
+
     // ------------------------------------------------------------- countdown
 
     /**
@@ -145,8 +235,18 @@ class DangerLockActivity : AppCompatActivity() {
                 "Danger Lock is active. Only selected apps are allowed.\nNo exit until the timer ends."
             val battery = DhakaTime.batteryText(this)
             tvMeta.text = DhakaTime.clock() + " Dhaka - " +
+                DhakaTime.endsAt(Prefs.dangerLockEnd(this))
+            tvBattery.text = if (battery.isEmpty()) "Battery" else battery
+            tvPage2Meta.text = DhakaTime.clock() + " Dhaka - " +
                 DhakaTime.endsAt(Prefs.dangerLockEnd(this)) +
-                if (battery.isEmpty()) "" else " - " + battery
+                (if (battery.isEmpty()) "" else "\n" + battery) +
+                "\nPhone, keyboard and other essentials always work."
+            val total = Prefs.dangerTotalMs(this)
+            ring.progress = if (total > 0) {
+                ((remaining * 1000L) / total).toInt().coerceIn(0, 1000)
+            } else {
+                1000
+            }
             tvAllowedLabel.visibility = View.VISIBLE
             btnClose.visibility = View.GONE
             showAppsOrEmpty()
@@ -165,6 +265,7 @@ class DangerLockActivity : AppCompatActivity() {
         tvState.text = "Danger Lock is not active."
         tvAllowedLabel.visibility = View.GONE
         gridApps.visibility = View.GONE
+        gridApps2.visibility = View.GONE
         tvEmpty.text =
             "Danger Lock is off. Start it from the Block tab in Clarity Guard."
         tvEmpty.visibility = View.VISIBLE
@@ -231,6 +332,7 @@ class DangerLockActivity : AppCompatActivity() {
                 allowedApps = apps
                 appsLoaded = true
                 (gridApps.adapter as? BaseAdapter)?.notifyDataSetChanged()
+                (gridApps2.adapter as? BaseAdapter)?.notifyDataSetChanged()
                 if (Prefs.dangerLockActive(this)) showAppsOrEmpty()
             }
         }.start()
@@ -250,9 +352,11 @@ class DangerLockActivity : AppCompatActivity() {
         }
     }
 
-    private inner class AllowedAdapter : BaseAdapter() {
-        override fun getCount(): Int = allowedApps.size
-        override fun getItem(position: Int): AllowedApp = allowedApps[position]
+    private inner class AllowedAdapter(
+        private val page: Int
+    ) : BaseAdapter() {
+        override fun getCount(): Int = pageApps(page).size
+        override fun getItem(position: Int): AllowedApp = pageApps(page)[position]
         override fun getItemId(position: Int): Long = position.toLong()
 
         override fun getView(
@@ -262,7 +366,7 @@ class DangerLockActivity : AppCompatActivity() {
         ): View {
             val view = convertView ?: LayoutInflater.from(this@DangerLockActivity)
                 .inflate(R.layout.item_danger_app, parent, false)
-            val app = allowedApps[position]
+            val app = pageApps(page)[position]
             val icon = view.findViewById<ImageView>(R.id.imgDangerIcon)
             if (app.icon != null) {
                 icon.setImageDrawable(app.icon)

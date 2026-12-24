@@ -735,11 +735,14 @@ object Prefs {
         // off, so off-time never extends the lock; boot re-enforces it.
         prefs(ctx).edit()
             .putLong("danger_end", System.currentTimeMillis() + capped * 60_000L)
+            .putLong("danger_total_ms", capped * 60_000L)
             .commit()
         applyLauncherVisibility(ctx)
         applyDeviceOwnerState(ctx)
         scheduleWatchdog(ctx)
     }
+    fun dangerTotalMs(ctx: Context): Long =
+        prefs(ctx).getLong("danger_total_ms", 0L)
     fun dangerWhitelist(ctx: Context): MutableSet<String> =
         HashSet(prefs(ctx).getStringSet("danger_whitelist", emptySet()) ?: emptySet())
     fun setDangerWhitelist(ctx: Context, set: Set<String>) =
@@ -794,10 +797,45 @@ object Prefs {
     fun grantPanelGrace(ctx: Context) {
         try {
             prefs(ctx).edit()
-                .putLong("panel_grace_until", System.currentTimeMillis() + 120_000L)
+                .putLong("panel_grace_until", System.currentTimeMillis() + 45_000L)
                 .commit()
         } catch (ignored: Exception) {}
     }
+    // One-tap Mobile Data intent (v1.3.6): set only by tapping our
+    // Mobile Data button; the service auto-clicks the panel's data
+    // switch only inside this short window.
+    fun grantDataToggleIntent(ctx: Context) {
+        try {
+            prefs(ctx).edit()
+                .putLong("data_toggle_until", System.currentTimeMillis() + 8_000L)
+                .commit()
+        } catch (ignored: Exception) {}
+    }
+    fun dataToggleIntentActive(ctx: Context): Boolean =
+        System.currentTimeMillis() < prefs(ctx).getLong("data_toggle_until", 0L)
+    fun clearDataToggleIntent(ctx: Context) {
+        try {
+            prefs(ctx).edit().putLong("data_toggle_until", 0L).commit()
+        } catch (ignored: Exception) {}
+    }
+    // Block attempts per package (v1.3.6 diagnostics).
+    fun recordBlockAttemptFor(ctx: Context, pkg: String) {
+        try {
+            val p = prefs(ctx)
+            val map = HashMap<String, Int>()
+            (p.getString("diag_block_attempts", "") ?: "")
+                .split(",").filter { it.contains("=") }.forEach {
+                    map[it.substringBefore("=")] =
+                        it.substringAfter("=").toIntOrNull() ?: 0
+                }
+            map[pkg] = (map[pkg] ?: 0) + 1
+            val raw = map.entries.sortedByDescending { it.value }
+                .take(8).joinToString(",") { it.key + "=" + it.value }
+            p.edit().putString("diag_block_attempts", raw).apply()
+        } catch (ignored: Exception) {}
+    }
+    fun blockAttemptsText(ctx: Context): String =
+        prefs(ctx).getString("diag_block_attempts", "") ?: 
     fun panelGraceActive(ctx: Context): Boolean =
         System.currentTimeMillis() < prefs(ctx).getLong("panel_grace_until", 0L)
 

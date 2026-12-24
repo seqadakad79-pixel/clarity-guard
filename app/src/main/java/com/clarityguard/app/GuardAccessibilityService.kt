@@ -128,6 +128,35 @@ class GuardAccessibilityService : AccessibilityService() {
     private var lastForegroundPkg = ""
     private var lastForegroundCheckAt = 0L
     private var lastShadeCollapseAt = 0L
+    private var watchdogRunning = false
+
+    /**
+     * Persistent enforcement (v1.3.6): every second, re-evaluate whatever
+     * is actually in the foreground. Previously blocking fired once on
+     * window-state change, the overlay auto-removed / tap-closed, and a
+     * 1.5s dedupe + 10s foreground gate let the blocked app become usable
+     * again ("lock releases"). Now a blocked foreground app is re-blocked
+     * every second until the user is on Home / an allowed app.
+     */
+    private val enforcementWatchdog = object : Runnable {
+        override fun run() {
+            if (!watchdogRunning) return
+            try {
+                val root = rootInActiveWindow
+                val pkg = root?.packageName?.toString()
+                if (!pkg.isNullOrEmpty() && pkg != packageName) {
+                    evaluate(
+                        pkg, root.className?.toString() ?: "",
+                        isWindowState = false, isContentChange = true,
+                        force = true
+                    )
+                }
+            } catch (e: Exception) {
+                Prefs.recordError(this@GuardAccessibilityService, "watchdog", e)
+            }
+            handler.postDelayed(this, 1_000L)
+        }
+    }
 
     private var cachedBrowsers: Set<String>? = null
     private var lastBrowserRefreshAt = 0L
@@ -152,12 +181,23 @@ class GuardAccessibilityService : AccessibilityService() {
             DomainBlocklist.preload(this)
             lastPreloadAt = System.currentTimeMillis()
             browserPackages(allowRefresh = true)
+            if (!watchdogRunning) {
+                watchdogRunning = true
+                handler.postDelayed(enforcementWatchdog, 1_000L)
+            }
         } catch (e: Exception) {
             Prefs.recordError(this, "onServiceConnected", e)
         }
     }
 
     override fun onInterrupt() {}
+
+    override fun onDestroy() {
+        watchdogRunning = false
+        handler.removeCallbacks(enforcementWatchdog)
+        removeOverlay()
+        super.onDestroy()
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
@@ -227,8 +267,15 @@ class GuardAccessibilityService : AccessibilityService() {
         //    EXEMPT: the system Internet panel opened from our Quick
         //    Toggles (mobile data / Wi-Fi) — a system panel, not full
         //    Settings — identified by panel class + panel grace.
-        if ((danger || focus) && isSystemPanel(cls)) {
-            return // Quick Toggles panel: never collapse or block it.
+        if (Prefs.panelGraceActive(this) && isSystemPanelWindow(pkg, cls)) {
+            // Quick Toggles system panel (mobile data / Wi-Fi): never
+            // collapse or block it. If the user tapped our Mobile Data
+            // button, auto-click the data switch so it feels like the
+            // Torch toggle, then return to the Danger screen.
+            if (Prefs.dataToggleIntentActive(this)) {
+                tryAutoClickMobileData()
+            }
+            return
         }
         if ((danger || focus) && isShadeWindow(pkg, cls) &&
             (isWindowState || isContentChange || force)
@@ -266,7 +313,7 @@ class GuardAccessibilityService : AccessibilityService() {
         // 2b) Danger Lock: ONLY whitelisted apps + safety essentials may
         //     run, like ultra super power saving mode. Active regardless
         //     of Protection/schedule until its timer ends or PIN exit.
-        if (danger && (isWindowState || force)) {
+        if (danger && (isWindowState || isContentChange || force)) {
             // Settings is fully blocked during Danger (the shade gear
             // route included). Only the Quick Toggles system panel is
             // exempt, handled at step 0 above; setup cannot happen
@@ -314,7 +361,7 @@ class GuardAccessibilityService : AccessibilityService() {
         //    still caught without reading package sets on every event).
         val foregroundCheck = isWindowState || force ||
             pkg != lastForegroundPkg ||
-            nowMs - lastForegroundCheckAt > 10_000L
+            nowMs - lastForegroundCheckAt > 1_000L
         if (foregroundCheck) {
             lastForegroundPkg = pkg
             lastForegroundCheckAt = nowMs
@@ -502,13 +549,82 @@ class GuardAccessibilityService : AccessibilityService() {
      * packages so a panel-looking Settings page cannot slip through
      * without the user tapping our toggle first.
      */
-    private fun isSystemPanel(cls: String): Boolean {
-        if (!cls.contains("panel")) return false
-        val panelKinds = listOf(
-            "internet", "connectivity", "wifi", "volume", "nfc", "output"
+    private fun isSystemPanelWindow(pkg: String, cls: String): Boolean {
+        // Settings.Panel activities live in com.android.settings (class
+        // like ...panel.InternetConnectivityPanel) or SystemUI on some
+        // OEMs; ColorOS class names vary, so accept panel/internet/
+        // connectivity/wifi markers from settings/systemui packages.
+        // Caller already requires panel grace (user tapped our toggle).
+        val panelPkg = pkg == "com.android.settings" ||
+            pkg.endsWith(".settings") || pkg == "com.android.systemui" ||
+            pkg.endsWith(".systemui")
+        if (!panelPkg) return false
+        val markers = listOf(
+            "panel", "internet", "connectivity", "wifi", "volume",
+            "nfc", "output", "network"
         )
-        if (!panelKinds.any { cls.contains(it) }) return false
-        return Prefs.panelGraceActive(this)
+        return markers.any { cls.contains(it) }
+    }
+
+    /**
+     * One-tap Mobile Data (v1.3.6): after the user taps our Mobile Data
+     * button, the system Internet panel opens; find its Mobile data
+     * switch/tile and click it once, then go Back to the Danger screen.
+     * Only runs inside the 8s intent window set by that tap — never
+     * auto-clicks anything otherwise. If the switch is not found, the
+     * panel simply stays open (exempt from blocking) for a manual tap.
+     */
+    private fun tryAutoClickMobileData() {
+        try {
+            val root = rootInActiveWindow ?: return
+            val target = findMobileDataNode(root, 0) ?: return
+            var node: AccessibilityNodeInfo? = target
+            var clicked = false
+            var hops = 0
+            while (node != null && hops < 6) {
+                if (node.isClickable &&
+                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                ) {
+                    clicked = true
+                    break
+                }
+                node = node.parent
+                hops++
+            }
+            if (clicked) {
+                Prefs.clearDataToggleIntent(this)
+                Prefs.recordBlockAttempt(
+                    this, "mobile-data auto-clicked in internet panel"
+                )
+                handler.postDelayed({
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                }, 700L)
+            }
+        } catch (e: Exception) {
+            Prefs.recordError(this, "dataAutoClick", e)
+        }
+    }
+
+    private fun findMobileDataNode(
+        node: AccessibilityNodeInfo?,
+        depth: Int
+    ): AccessibilityNodeInfo? {
+        if (node == null || depth > 10) return null
+        val label = ((node.text?.toString() ?: "") + " " +
+            (node.contentDescription?.toString() ?: "")).lowercase()
+        val isDataLabel = label.contains("mobile data") ||
+            label.contains("cellular data") ||
+            (label.trim() == "data") ||
+            label.contains("মোবাইল ডাটা") || label.contains("মোবাইল ডেটা")
+        if (isDataLabel && (node.isClickable || node.isCheckable ||
+                node.parent?.isClickable == true)
+        ) return node
+        for (i in 0 until minOf(node.childCount, 60)) {
+            val child = node.getChild(i) ?: continue
+            val hit = findMobileDataNode(child, depth + 1)
+            if (hit != null) return hit
+        }
+        return null
     }
 
     /** Notification shade / quick-settings expansion windows. */
@@ -1228,17 +1344,24 @@ class GuardAccessibilityService : AccessibilityService() {
         ) return
         val now = System.currentTimeMillis()
         val key = reason + pkg
-        if (key == lastBlockedKey && now - lastBlockAt < 1_500L) return
+        // v1.3.6: only a 350ms anti-storm guard. No cooldown that lets a
+        // still-foreground blocked app through; the 1s watchdog re-blocks
+        // it for as long as it stays in front (recents return included).
+        if (key == lastBlockedKey && now - lastBlockAt < 350L) return
         lastBlockedKey = key
         lastBlockAt = now
         Prefs.recordBlock(this, reason, pkg)
+        Prefs.recordBlockAttemptFor(this, pkg)
         val homeOk = performGlobalAction(GLOBAL_ACTION_HOME)
         val overlayOk = showOverlay(message)
         Prefs.recordBlockAttempt(
             this,
             reason + " " + pkg + " home=" + homeOk + " overlay=" + overlayOk
         )
-        if (!overlayOk || !homeOk) {
+        // Always show the block screen too: HOME alone just sends the
+        // user to the launcher where the blocked app can be re-tapped,
+        // and the overlay alone could be dismissed (lock released).
+        run {
             try {
                 val intent = Intent(this, BlockActivity::class.java)
                 intent.addFlags(
@@ -1260,13 +1383,12 @@ class GuardAccessibilityService : AccessibilityService() {
             removeOverlay()
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             val view = TextView(this)
-            view.text = "Clarity Guard\n\n$message\n\n(Tap to close)"
+            view.text = "Clarity Guard\n\n$message\n\nStay Focus Your Goal"
             view.setTextColor(Color.WHITE)
             view.textSize = 20f
             view.gravity = Gravity.CENTER
             view.setBackgroundColor(Color.parseColor("#0B1226"))
             view.setPadding(64, 64, 64, 64)
-            view.setOnClickListener { removeOverlay() }
             val type = if (Build.VERSION.SDK_INT >= 26) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             } else {
@@ -1285,7 +1407,7 @@ class GuardAccessibilityService : AccessibilityService() {
             overlayRemoveRunnable?.let { handler.removeCallbacks(it) }
             val r = Runnable { removeOverlay() }
             overlayRemoveRunnable = r
-            handler.postDelayed(r, 3_500L)
+            handler.postDelayed(r, 12_000L)
             true
         } catch (e: Exception) {
             Prefs.recordError(this, "overlay", e)

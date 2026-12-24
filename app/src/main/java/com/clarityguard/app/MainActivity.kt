@@ -1563,6 +1563,8 @@ class MainActivity : AppCompatActivity() {
             if (testResult.isNotEmpty()) appendLine("Test Lock: " + testResult)
             val attempt = Prefs.lastBlockAttempt(this@MainActivity)
             if (attempt.isNotEmpty()) appendLine("Last block attempt: " + attempt)
+            val attempts = Prefs.blockAttemptsText(this@MainActivity)
+            if (attempts.isNotEmpty()) appendLine("Block attempts by app: " + attempts)
             appendLine("Protection service last active: " + ageText(Prefs.heartbeatAt(this@MainActivity)))
             appendLine("Blocking now: " + Prefs.blockingReason(this@MainActivity))
             appendLine(dangerDiagnosticsText())
