@@ -307,7 +307,9 @@ class MainActivity : Activity() {
         })
         perm.addView(checkRow(
             "Home app", Util.isDefaultHome(this),
-            "Strongly recommended. Home then opens Danger, not ColorOS."
+            "Strongly recommended. During Danger, Home opens the " +
+                "Danger screen; while Danger is off, Home goes to " +
+                "your normal ColorOS home."
         ) { openHomeSettings() })
         perm.addView(checkRow(
             "Battery / autostart", false,
@@ -466,6 +468,10 @@ class MainActivity : Activity() {
             (if (last.isEmpty()) "" else ", last blocked: $last") +
             ", escape attempts blocked: " + Prefs.escapeCount(this) +
             ", power menu blocked: " + Prefs.powerBlockedCount(this) +
+            ", off-launch blocked: " +
+            Prefs.offLaunchBlockedCount(this) +
+            (if (Prefs.lastLaunchReason(this).isEmpty()) ""
+             else " (last: " + Prefs.lastLaunchReason(this) + ")") +
             (if (Prefs.lastError(this).isEmpty()) ""
              else "\nLast error: " + Prefs.lastError(this)) +
             (if (Prefs.trail(this).isEmpty()) ""
@@ -763,8 +769,16 @@ class PickerActivity : Activity() {
 }
 
 /**
- * Home launcher entry: Danger screen while Danger runs, setup
- * otherwise. This is what makes Home safe during Danger.
+ * Home launcher entry: Danger screen while Danger runs. This is
+ * what makes Home safe during Danger.
+ *
+ * v2.6 ROOT-CAUSE FIX (Sakib: "Danger mode off, still the app
+ * repeatedly opens and comes to front"): setup strongly
+ * recommends Danger Guard as the default Home app, so EVERY Home
+ * press/gesture landed here - and the old route opened the setup
+ * screen whenever Danger was off. Danger OFF must be completely
+ * passive: forward Home to the other (ColorOS) launcher and
+ * finish. The app only appears when Sakib taps its icon.
  */
 class HomeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -778,18 +792,59 @@ class HomeActivity : Activity() {
     }
 
     private fun route() {
-        val target = if (Prefs.dangerActive(this)) {
-            DangerHomeActivity::class.java
-        } else {
-            MainActivity::class.java
-        }
-        startActivity(
-            Intent(this, target).addFlags(
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+        if (Prefs.dangerActive(this)) {
+            startActivity(
+                Intent(this, DangerHomeActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
             )
-        )
+            finish()
+            return
+        }
+        Prefs.recordOffLaunchBlocked(this, "home-off")
+        if (!forwardToOtherLauncher()) {
+            // No other launcher found: never show setup, never loop.
+            moveTaskToBack(true)
+        }
         finish()
+    }
+
+    /** Explicitly open the non-Danger-Guard home activity. */
+    private fun forwardToOtherLauncher(): Boolean {
+        return try {
+            val home = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME)
+            val candidates = packageManager
+                .queryIntentActivities(home, 0)
+                .filter {
+                    it.activityInfo?.packageName != null &&
+                        it.activityInfo.packageName != packageName
+                }
+                .sortedByDescending {
+                    // Prefer the ColorOS launcher on Sakib's Oppo.
+                    val pkg = it.activityInfo.packageName
+                    pkg == "com.coloros.launcher" ||
+                        pkg == "com.oppo.launcher"
+                }
+            val target = candidates.firstOrNull() ?: return false
+            val pkg = target.activityInfo.packageName
+            val cls = target.activityInfo.name
+            startActivity(
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+                    .setComponent(ComponentName(pkg, cls))
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+            )
+            true
+        } catch (e: Exception) {
+            Prefs.recordError(this, "homeForward", e)
+            false
+        }
     }
 }
 
@@ -894,6 +949,12 @@ class WarningActivity : Activity() {
         setContentView(root)
         Util.vibrate(this, 300L)
         handler.post(tick)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Cancelled warning must never re-engage or reappear.
+        if (cancelled) finish()
     }
 
     private fun engage() {

@@ -54,7 +54,23 @@ object Prefs {
     }
     fun dangerActive(ctx: Context): Boolean {
         normalizeLegacy(ctx)
-        return System.currentTimeMillis() < dangerEnd(ctx)
+        val now = System.currentTimeMillis()
+        val end = dangerEnd(ctx)
+        if (end == 0L) return false
+        // v2.6 (Sakib: app kept coming to front with Danger OFF):
+        // sanitize stale state here, the one gate every launch
+        // path checks. Expired end, an end more than 24h+5m away
+        // (max lock is 24h; clock moved / legacy state), or a
+        // start time in the future can never be a real lock -
+        // clear everything so the app stays completely passive.
+        val started = dangerStartedAt(ctx)
+        if (end <= now || end > now + 24L * 3600_000L + 300_000L ||
+            started > now + 300_000L
+        ) {
+            clearStale(ctx)
+            return false
+        }
+        return true
     }
     fun dangerTotalMs(ctx: Context): Long =
         prefs(ctx).getLong("danger_total_ms", 0L)
@@ -202,6 +218,27 @@ object Prefs {
     }
     fun powerBlockedCount(ctx: Context): Int =
         prefs(ctx).getInt("diag_power_blocked", 0)
+
+    // ---- v2.6: Danger OFF must be completely passive ----
+    // Every path that could bring the app to front while Danger
+    // is off records here instead of launching, so one setup
+    // screenshot proves the guard fired and names the path.
+    fun recordOffLaunchBlocked(ctx: Context, reason: String) {
+        try {
+            val p = prefs(ctx)
+            p.edit()
+                .putInt(
+                    "diag_off_launch_blocked",
+                    p.getInt("diag_off_launch_blocked", 0) + 1
+                )
+                .putString("diag_last_launch_reason", reason)
+                .apply()
+        } catch (ignored: Exception) {}
+    }
+    fun offLaunchBlockedCount(ctx: Context): Int =
+        prefs(ctx).getInt("diag_off_launch_blocked", 0)
+    fun lastLaunchReason(ctx: Context): String =
+        prefs(ctx).getString("diag_last_launch_reason", "") ?: ""
     fun recordError(ctx: Context, where: String, e: Exception) {
         try {
             prefs(ctx).edit()

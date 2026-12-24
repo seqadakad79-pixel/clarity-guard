@@ -24,6 +24,10 @@ class BootReceiver : BroadcastReceiver() {
                             Intent.FLAG_ACTIVITY_SINGLE_TOP
                     )
                 )
+            } else {
+                // Danger OFF (incl. expired while off, cleared by
+                // dangerActive): boot stays passive (v2.6).
+                Prefs.recordOffLaunchBlocked(ctx, "boot-off")
             }
         } catch (e: Exception) {
             Prefs.recordError(ctx, "boot", e)

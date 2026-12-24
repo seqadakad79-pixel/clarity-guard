@@ -50,6 +50,7 @@ class DangerHomeActivity : Activity() {
     private lateinit var snake: SnakeProgressView
     private var currentPage = 0
     private var wasActive = false
+    private var finishingOff = false
     private var lastLaunchAt = 0L
     private var detector: GestureDetector? = null
     private var widgetHost: AppWidgetHost? = null
@@ -506,8 +507,13 @@ class DangerHomeActivity : Activity() {
             finish()
             return false
         }
-        // Opened while Danger is off: go to setup.
-        startActivity(Intent(this, MainActivity::class.java))
+        // Opened while Danger is off (v2.6): stay passive - just
+        // close. Never pull the setup screen to the front; Sakib
+        // opens the app by tapping its icon.
+        if (!finishingOff) {
+            finishingOff = true
+            Prefs.recordOffLaunchBlocked(this, "dangerhome-off")
+        }
         finish()
         return false
     }

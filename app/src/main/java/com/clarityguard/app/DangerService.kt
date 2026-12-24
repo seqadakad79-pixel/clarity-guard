@@ -90,6 +90,8 @@ class DangerService : AccessibilityService() {
                     // Danger ended: session containment cleanup -
                     // allowed-app tasks cleared, overlays gone, main
                     // system untouched (no settings were changed).
+                    // v2.6: no pending relaunch may fire after end.
+                    cancelPendingRelaunch()
                     removeOverlay()
                     Prefs.clearStale(this@DangerService)
                     clearAllowedTasks()
@@ -412,6 +414,8 @@ class DangerService : AccessibilityService() {
         // P0 (Sakib): Danger OFF = service completely passive.
         // No relaunch, no overlay, no BACK from any path.
         if (!Prefs.dangerActive(this)) {
+            Prefs.recordOffLaunchBlocked(this, "service-$kind")
+            cancelPendingRelaunch()
             removeOverlay()
             return
         }
