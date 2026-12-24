@@ -94,6 +94,9 @@ class DangerService : AccessibilityService() {
                     Prefs.clearStale(this@DangerService)
                     clearAllowedTasks()
                 }
+                // Daily-ish update check (throttled inside,
+                // deferred while Danger runs, v2.5).
+                if (!active) Updater.checkAsync(this@DangerService)
                 wasActive = active
                 val now = System.currentTimeMillis()
                 if (now - lastHeartbeatAt > 5_000L) {

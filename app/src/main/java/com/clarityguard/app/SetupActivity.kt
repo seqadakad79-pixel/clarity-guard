@@ -52,11 +52,19 @@ class MainActivity : Activity() {
         }
         setContentView(ScrollView(this).apply { addView(root) })
         build()
+        // Update check on open (v2.5); banner appears if newer.
+        Updater.checkAsync(this) {
+            runOnUiThread { if (::root.isInitialized) build() }
+        }
     }
 
     override fun onResume() {
         super.onResume()
         if (redirectIfDanger()) return
+        Updater.resumePending(this)
+        Updater.checkAsync(this) {
+            runOnUiThread { if (::root.isInitialized) build() }
+        }
         if (::root.isInitialized) build()
     }
 
@@ -230,6 +238,35 @@ class MainActivity : Activity() {
         ))
         root.addView(label(diagnosticsLine(), 12f,
             color = Color.parseColor("#5F6B7A")))
+
+        // Update banner (v2.5): only when a newer release exists.
+        Updater.pendingUpdate(this)?.let { (tag, _) ->
+            val banner = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(36, 28, 36, 28)
+                isClickable = true
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(
+                        Color.parseColor("#2563EB"),
+                        Color.parseColor("#7C3AED")
+                    )
+                ).apply { cornerRadius = 48f }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, 14, 0, 14) }
+                setOnClickListener { Updater.startUpdate(this@MainActivity) }
+            }
+            banner.addView(label(
+                "Update available: Danger Guard " +
+                    tag.removePrefix("v"),
+                17f, bold = true, color = Color.WHITE))
+            banner.addView(label(
+                "Tap to download and install the update.",
+                14f, color = Color.WHITE))
+            root.addView(banner)
+        }
 
         // Permissions
         val perm = card()
