@@ -20,6 +20,7 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -201,13 +202,12 @@ class DangerHomeActivity : Activity() {
                     setColor(Color.parseColor("#1E1B4B"))
                     setStroke(2, Color.parseColor("#6366F1"))
                 }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                setMargins(0, 14, 0, 4)
-            }
+            // v3.4 (Sakib): pill sits below the animation,
+            // straddling its bottom border.
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
         }
         pill.addView(ImageView(this).apply {
             setImageResource(R.drawable.ic_dg_lock_white)
@@ -219,16 +219,24 @@ class DangerHomeActivity : Activity() {
         ).apply { setPadding(14, 0, 0, 0) }
         pill.addView(tvRemaining)
         pulse = PulseRippleView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
                 Util.dp(this@DangerHomeActivity, 138)
             ).apply { setMargins(12, 2, 12, 0) }
+        }
+        // Animation with the Focus pill on its lower border.
+        val pulseBox = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                Util.dp(this@DangerHomeActivity, 156)
+            )
+            addView(pulse)
+            addView(pill)
         }
         page1.addView(tvClock)
         page1.addView(tvDate)
         page1.addView(tvBattery)
-        page1.addView(pill)
-        page1.addView(pulse)
+        page1.addView(pulseBox)
         // Danger (white) Mode (blue), like the video.
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -333,8 +341,8 @@ class DangerHomeActivity : Activity() {
      * WhatsApp to admin number, shown under the buttons.
      */
     private fun adminRow(): View {
-        // v3.3 video design: full-width dark pill rows,
-        // icon left, label beside it.
+        // v3.4 (Sakib): support buttons below in one row,
+        // 3 side by side: Unlock / Call / WhatsApp.
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 14, 0, 0)
@@ -343,12 +351,20 @@ class DangerHomeActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
-        fun pillRow(icon: Int, label: String, action: () -> Unit) =
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        fun supportBtn(icon: Int, label: String, action: () -> Unit) =
             LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
                 isClickable = true
-                setPadding(56, 0, 40, 0)
+                setPadding(8, 20, 8, 20)
                 background = android.graphics.drawable
                     .GradientDrawable().apply {
                         cornerRadius = 52f
@@ -356,20 +372,20 @@ class DangerHomeActivity : Activity() {
                         setStroke(2, Color.parseColor("#312E81"))
                     }
                 layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    Util.dp(this@DangerHomeActivity, 54)
-                ).apply { setMargins(4, 5, 4, 5) }
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { setMargins(5, 5, 5, 5) }
                 addView(ImageView(this@DangerHomeActivity).apply {
                     setImageResource(icon)
-                    layoutParams = LinearLayout.LayoutParams(72, 72)
+                    layoutParams = LinearLayout.LayoutParams(64, 64)
                 })
-                addView(text(label, 16f, bold = true,
-                    gravity = Gravity.START).apply {
-                    setPadding(44, 0, 0, 0)
+                addView(text(label, 12f, bold = true).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, 8, 0, 0)
                 })
                 setOnClickListener { action() }
             }
-        col.addView(pillRow(
+        row.addView(supportBtn(
             R.drawable.ic_dg_key, "Unlock Request"
         ) {
             toast("Sending unlock request...")
@@ -384,7 +400,7 @@ class DangerHomeActivity : Activity() {
                 }
             }
         })
-        col.addView(pillRow(R.drawable.ic_dg_call, "Call") {
+        row.addView(supportBtn(R.drawable.ic_dg_call, "Call") {
             try {
                 Prefs.grantLaunchGrace(this, "com.android.dialer")
                 startActivity(AdminApi.callIntent())
@@ -392,12 +408,10 @@ class DangerHomeActivity : Activity() {
                 toast("Call " + AdminApi.ADMIN_PHONE_DISPLAY)
             }
         })
-        col.addView(pillRow(
+        row.addView(supportBtn(
             R.drawable.ic_dg_whatsapp, "WhatsApp"
         ) {
             try {
-                // Temporary allowance: WhatsApp only, until the
-                // user returns to Danger (max 10 min).
                 Prefs.grantTempAllow(this, AdminApi.WHATSAPP_PKG)
                 Prefs.grantLaunchGrace(this, AdminApi.WHATSAPP_PKG)
                 startActivity(AdminApi.whatsAppIntent(this))
@@ -409,6 +423,7 @@ class DangerHomeActivity : Activity() {
                 )
             }
         })
+        col.addView(row)
         col.addView(text(
             "Admin: " + AdminApi.ADMIN_PHONE_DISPLAY +
                 "  •  Device code: " + AdminApi.deviceCode(this),
@@ -461,10 +476,11 @@ class DangerHomeActivity : Activity() {
     private fun appGrid(page: Int): GridLayout = GridLayout(this).apply {
         columnCount = 4
         id = if (page == 0) ID_GRID1 else ID_GRID2
+        // v3.4: previous small centered app boxes.
         layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        )
+        ).apply { gravity = Gravity.CENTER_HORIZONTAL }
     }
 
     private fun rebuildApps() {
@@ -511,9 +527,8 @@ class DangerHomeActivity : Activity() {
                 }
                 setOnClickListener { launchApp(pkg, label) }
                 layoutParams = GridLayout.LayoutParams().apply {
-                    width = 0
+                    width = Util.dp(this@DangerHomeActivity, 76)
                     setMargins(6, 6, 6, 6)
-                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
             }
             cell.addView(ImageView(this).apply {
