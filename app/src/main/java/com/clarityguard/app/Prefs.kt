@@ -92,6 +92,7 @@ object Prefs {
             .putBoolean("danger_unlimited", false)
             .putLong("danger_end", 0L)
             .remove("launch_pkg").remove("launch_until")
+            .remove("temp_pkg").remove("temp_until")
             .remove("panel_grace_until").remove("data_toggle_until")
             .commit()
     }
@@ -188,6 +189,58 @@ object Prefs {
     }
 
 
+
+    // ---- User registration (v2.6 admin panel) ----
+    fun userName(ctx: Context): String =
+        prefs(ctx).getString("user_name", "") ?: ""
+    fun userPhone(ctx: Context): String =
+        prefs(ctx).getString("user_phone", "") ?: ""
+    fun setUserInfo(ctx: Context, name: String, phone: String) {
+        prefs(ctx).edit().putString("user_name", name.trim())
+            .putString("user_phone", phone.trim())
+            .putBoolean("user_asked", true).commit()
+    }
+    fun userAsked(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("user_asked", false)
+    fun markUserAsked(ctx: Context) {
+        prefs(ctx).edit().putBoolean("user_asked", true).commit()
+    }
+    fun markRegistered(ctx: Context) {
+        prefs(ctx).edit()
+            .putLong("registered_at", System.currentTimeMillis())
+            .apply()
+    }
+
+    // ---- Temporary allowance (v2.6: WhatsApp to contact admin) --
+    // Granted only by tapping the WhatsApp button on the Danger
+    // screen; cleared when the user returns to Danger, hard cap
+    // 10 minutes. Everything WhatsApp tries to open outside
+    // itself is still blocked by the service.
+    fun grantTempAllow(ctx: Context, pkg: String) {
+        prefs(ctx).edit().putString("temp_pkg", pkg)
+            .putLong("temp_until",
+                System.currentTimeMillis() + 10 * 60_000L).commit()
+    }
+    fun tempAllowPkg(ctx: Context): String =
+        if (System.currentTimeMillis() <
+            prefs(ctx).getLong("temp_until", 0L))
+            prefs(ctx).getString("temp_pkg", "") ?: "" else ""
+    fun clearTempAllow(ctx: Context) {
+        prefs(ctx).edit().remove("temp_pkg").remove("temp_until")
+            .apply()
+    }
+
+    // ---- Admin unlock message (shown once on setup) ----
+    fun setAdminUnlockedMsg(ctx: Context) {
+        prefs(ctx).edit().putBoolean("admin_unlocked_msg", true)
+            .commit()
+    }
+    fun consumeAdminUnlockedMsg(ctx: Context): Boolean {
+        val v = prefs(ctx).getBoolean("admin_unlocked_msg", false)
+        if (v) prefs(ctx).edit()
+            .putBoolean("admin_unlocked_msg", false).apply()
+        return v
+    }
 
     // ---- Diagnostics (minimal) ----
     fun recordHeartbeat(ctx: Context) {

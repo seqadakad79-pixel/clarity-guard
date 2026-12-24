@@ -207,6 +207,7 @@ class DangerHomeActivity : Activity() {
         })
         page1.addView(text("Stay Focus Your Goal", 14f, bold = true)
             .apply { setPadding(0, 16, 0, 0) })
+        page1.addView(adminRow())
 
         // Page 2
         page2 = column()
@@ -267,6 +268,85 @@ class DangerHomeActivity : Activity() {
             "Created by Ruhan", 11f, Color.parseColor("#5E5E66")
         ).apply { setPadding(0, 0, 0, 14) })
         return root
+    }
+
+    /**
+     * Contact admin (v2.6, Sakib): small smart buttons on the
+     * Danger screen - Unlock Request (to admin panel), Call and
+     * WhatsApp to admin number, shown under the buttons.
+     */
+    private fun adminRow(): View {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, 18, 0, 0)
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun pill(label: String, color: String, action: () -> Unit) =
+            TextView(this).apply {
+                text = label
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                isClickable = true
+                background = android.graphics.drawable
+                    .GradientDrawable().apply {
+                        cornerRadius = 36f
+                        setColor(Color.parseColor(color))
+                    }
+                setPadding(28, 16, 28, 16)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(6, 6, 6, 6) }
+                setOnClickListener { action() }
+            }
+        row.addView(pill("Unlock Request", "#7C3AED") {
+            toast("Sending unlock request...")
+            AdminApi.unlockRequestAsync(this) { ok ->
+                runOnUiThread {
+                    toast(
+                        if (ok) "Request sent. Admin will review."
+                        else "Request failed. Call or WhatsApp " +
+                            AdminApi.ADMIN_PHONE_DISPLAY
+                    )
+                }
+            }
+        })
+        row.addView(pill("Call", "#2563EB") {
+            try {
+                Prefs.grantLaunchGrace(this, "com.android.dialer")
+                startActivity(AdminApi.callIntent())
+            } catch (e: Exception) {
+                toast("Call " + AdminApi.ADMIN_PHONE_DISPLAY)
+            }
+        })
+        row.addView(pill("WhatsApp", "#128C4B") {
+            try {
+                // Temporary allowance: WhatsApp only, until the
+                // user returns to Danger (max 10 min).
+                Prefs.grantTempAllow(this, AdminApi.WHATSAPP_PKG)
+                Prefs.grantLaunchGrace(this, AdminApi.WHATSAPP_PKG)
+                startActivity(AdminApi.whatsAppIntent(this))
+            } catch (e: Exception) {
+                Prefs.clearTempAllow(this)
+                toast(
+                    "WhatsApp not available. Call " +
+                        AdminApi.ADMIN_PHONE_DISPLAY
+                )
+            }
+        })
+        col.addView(row)
+        col.addView(text(
+            "Admin: " + AdminApi.ADMIN_PHONE_DISPLAY +
+                "  •  Device code: " + AdminApi.deviceCode(this),
+            11f, Color.parseColor("#8E8E93")
+        ).apply { setPadding(0, 6, 0, 0) })
+        return col
     }
 
     private var notifBoxView: LinearLayout? = null

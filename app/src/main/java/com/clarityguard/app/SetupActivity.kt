@@ -56,11 +56,29 @@ class MainActivity : Activity() {
         Updater.checkAsync(this) {
             runOnUiThread { if (::root.isInitialized) build() }
         }
+        // Registration (v2.6): first open asks name + phone
+        // (skip allowed); register/heartbeat to admin panel.
+        if (!Prefs.userAsked(this)) userInfoDialog(firstTime = true)
+        AdminApi.registerAsync(this)
+        AdminApi.heartbeatAsync(this)
     }
 
     override fun onResume() {
         super.onResume()
         if (redirectIfDanger()) return
+        if (Prefs.consumeAdminUnlockedMsg(this)) {
+            toast("Unlocked by admin.")
+        }
+        // Admin may have approved while setup was closed.
+        AdminApi.pollUnlockAsync(this) { unlock ->
+            if (unlock && Prefs.dangerActive(this)) {
+                Prefs.endDanger(this)
+                runOnUiThread {
+                    toast("Unlocked by admin.")
+                    if (::root.isInitialized) build()
+                }
+            }
+        }
         Updater.resumePending(this)
         Updater.checkAsync(this) {
             runOnUiThread { if (::root.isInitialized) build() }
@@ -425,6 +443,57 @@ class MainActivity : Activity() {
             startFlow(mins.coerceIn(1L, 1440L))
         })
         root.addView(danger)
+
+        // Contact admin (v2.6): unlock request, call, WhatsApp,
+        // user info. Number shown exactly as Sakib gave it.
+        val contact = card()
+        contact.addView(label("Contact Admin", 18f, bold = true))
+        val who = Prefs.userName(this)
+        contact.addView(label(
+            (if (who.isEmpty()) "Your info: not set"
+             else "Your info: $who" +
+                 (if (Prefs.userPhone(this).isEmpty()) ""
+                  else " • " + Prefs.userPhone(this))) +
+                "\nDevice code: " + AdminApi.deviceCode(this) +
+                "\nAdmin: " + AdminApi.ADMIN_PHONE_DISPLAY,
+            14f, color = Color.parseColor("#5F6B7A")
+        ))
+        contact.addView(button("Edit your name & phone") {
+            userInfoDialog(firstTime = false)
+        })
+        contact.addView(button("Unlock Request") {
+            toast("Sending unlock request...")
+            AdminApi.unlockRequestAsync(this) { ok ->
+                runOnUiThread {
+                    toast(
+                        if (ok) "Request sent. Admin will review."
+                        else "Request failed. Call or WhatsApp " +
+                            AdminApi.ADMIN_PHONE_DISPLAY
+                    )
+                }
+            }
+        })
+        contact.addView(button(
+            "Call Admin " + AdminApi.ADMIN_PHONE_DISPLAY
+        ) {
+            try {
+                startActivity(AdminApi.callIntent())
+            } catch (e: Exception) {
+                toast("Call " + AdminApi.ADMIN_PHONE_DISPLAY)
+            }
+        })
+        contact.addView(button("WhatsApp Admin") {
+            try {
+                startActivity(AdminApi.whatsAppIntent(this))
+            } catch (e: Exception) {
+                toast(
+                    "WhatsApp not available. Call " +
+                        AdminApi.ADMIN_PHONE_DISPLAY
+                )
+            }
+        })
+        root.addView(contact)
+
         root.addView(label(
             "No exit until the timer ends - not even with the PIN. " +
                 "If the phone turns off, Danger resumes after restart; " +
@@ -529,6 +598,51 @@ class MainActivity : Activity() {
                 .putExtra("minutes", minutes)
         )
         finish()
+    }
+
+    /** Name + phone registration (v2.6). Skip allowed first time. */
+    private fun userInfoDialog(firstTime: Boolean) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 8)
+        }
+        val etName = EditText(this).apply {
+            hint = "Your name"
+            setText(Prefs.userName(this@MainActivity))
+        }
+        val etPhone = EditText(this).apply {
+            hint = "Your phone number"
+            inputType = InputType.TYPE_CLASS_PHONE
+            setText(Prefs.userPhone(this@MainActivity))
+        }
+        box.addView(etName)
+        box.addView(etPhone)
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Your Information")
+            .setMessage(
+                "Admin uses this to identify your unlock requests. " +
+                    "Device code: " + AdminApi.deviceCode(this)
+            )
+            .setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                Prefs.setUserInfo(
+                    this,
+                    etName.text.toString(),
+                    etPhone.text.toString()
+                )
+                AdminApi.registerAsync(this)
+                toast("Saved.")
+                if (::root.isInitialized) build()
+            }
+        if (firstTime) {
+            builder.setNegativeButton("Skip") { _, _ ->
+                Prefs.markUserAsked(this)
+            }
+            builder.setOnCancelListener { Prefs.markUserAsked(this) }
+        } else {
+            builder.setNegativeButton("Cancel", null)
+        }
+        builder.show()
     }
 
     private fun pinDialog(setNew: Boolean, onOk: () -> Unit = {}) {

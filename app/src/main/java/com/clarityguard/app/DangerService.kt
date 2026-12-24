@@ -68,6 +68,8 @@ class DangerService : AccessibilityService() {
     private var screenReceiver: BroadcastReceiver? = null
     private var lastPowerBlockAt = 0L
     private var powerKeyCounted = false
+    private var lastAdminPollAt = 0L
+    @Volatile private var adminPollInFlight = false
 
     // 300ms watchdog during Danger; idle heartbeat otherwise.
     private val watchdog = object : Runnable {
@@ -77,6 +79,7 @@ class DangerService : AccessibilityService() {
                 val active = Prefs.dangerActive(this@DangerService)
                 if (active) {
                     warnBeforeEnd()
+                    pollAdminUnlock()
                     killBackgroundSweep()
                     val root = rootInActiveWindow
                     val pkg = root?.packageName?.toString() ?: ""
@@ -179,6 +182,9 @@ class DangerService : AccessibilityService() {
         try {
             val pkg = event.packageName?.toString() ?: return
             if (pkg == packageName) {
+                // Back on Danger screen: temporary WhatsApp
+                // allowance ends (v2.6 contact-admin).
+                Prefs.clearTempAllow(this)
                 removeOverlay()
                 return
             }
@@ -278,6 +284,45 @@ class DangerService : AccessibilityService() {
         }
     }
 
+    /**
+     * Admin unlock poll (v2.6): every 30s during Danger ask the
+     * panel whether admin approved an unlock for this device.
+     * Approved -> end Danger immediately and show setup with
+     * "Unlocked by admin". Offline/error = stay locked.
+     */
+    private fun pollAdminUnlock() {
+        val now = System.currentTimeMillis()
+        if (adminPollInFlight || now - lastAdminPollAt < 30_000L) {
+            return
+        }
+        lastAdminPollAt = now
+        adminPollInFlight = true
+        AdminApi.pollUnlockAsync(this) { unlock ->
+            adminPollInFlight = false
+            if (!unlock) return@pollUnlockAsync
+            handler.post {
+                try {
+                    if (!Prefs.dangerActive(this)) return@post
+                    trail("admin", "admin-unlock")
+                    Prefs.setAdminUnlockedMsg(this)
+                    Prefs.endDanger(this)
+                    cancelPendingRelaunch()
+                    removeOverlay()
+                    startActivity(
+                        Intent(this, MainActivity::class.java)
+                            .addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            )
+                    )
+                } catch (e: Exception) {
+                    Prefs.recordError(this, "adminUnlock", e)
+                }
+            }
+        }
+    }
+
     /** The whole state machine. [pkg] is a foreground window. */
     private fun evaluate(pkg: String, className: String) {
         if (!Prefs.dangerActive(this) || pkg == packageName) return
@@ -332,6 +377,16 @@ class DangerService : AccessibilityService() {
 
         val hardBlock = isLauncher(pkg) || isSettings(pkg) ||
             isRecents(pkg, cls)
+        // Temporary contact-admin allowance (v2.6): WhatsApp only,
+        // only after tapping its Danger-screen button, max 10 min,
+        // cleared on return to Danger. Links/apps WhatsApp tries
+        // to open are still evaluated (and blocked) normally.
+        if (!hardBlock && pkg == Prefs.tempAllowPkg(this)) {
+            removeOverlay()
+            cancelPendingRelaunch()
+            trail(pkg, "temp-allow")
+            return
+        }
         if (!hardBlock && (isAllowedFamily(pkg) ||
                 essentials().contains(pkg))
         ) {
