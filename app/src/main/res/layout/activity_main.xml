@@ -1,88 +1,739 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="16dp">
+    android:background="@color/guard_bg">
+
+    <ScrollView
+        android:id="@+id/scrollMain"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingLeft="16dp"
+            android:paddingTop="18dp"
+            android:paddingRight="16dp"
+            android:paddingBottom="96dp">
+
+            <!-- Home header -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_icon_circle"
+                    android:contentDescription="@string/app_name"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_shield" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
+                    android:layout_weight="1"
+                    android:text="Clarity Guard"
+                    android:textColor="@color/guard_text"
+                    android:textSize="21sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnSettingsGear"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:gravity="center"
+                    android:text="⚙️"
+                    android:textSize="24sp" />
+            </LinearLayout>
+
+            <!-- Status card -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_card"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:background="@drawable/bg_live_dot" />
+
+                    <TextView
+                        android:id="@+id/tvLiveStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:text="সুরক্ষা LIVE"
+                        android:textColor="@color/guard_green"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:lineSpacingMultiplier="1.35"
+                    android:text="Status"
+                    android:textColor="@color/guard_text"
+                    android:textSize="15sp" />
+
+                <Switch
+                    android:id="@+id/switchProtection"
+                    style="@style/GuardSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Protection চালু / বন্ধ"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="▎ফিচারসমূহ"
+                android:textColor="@color/guard_blue"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                    <LinearLayout android:id="@+id/cardOneTime" android:layout_width="0dp"
+                        android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginRight="10dp"
+                        android:background="@drawable/bg_card" android:elevation="2dp"
+                        android:orientation="vertical" android:padding="16dp">
+                        <TextView android:layout_width="48dp" android:layout_height="48dp"
+                            android:background="@drawable/bg_icon_circle" android:gravity="center"
+                            android:text="🚫" android:textSize="22sp" />
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp" android:text="One Time Block"
+                            android:textColor="@color/guard_text" android:textSize="16sp"
+                            android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="এখনই app ব্লক" />
+                    </LinearLayout>
+
+                    <LinearLayout android:id="@+id/cardSchedule" android:layout_width="0dp"
+                        android:layout_height="wrap_content" android:layout_weight="1"
+                        android:background="@drawable/bg_card" android:elevation="2dp"
+                        android:orientation="vertical" android:padding="16dp">
+                        <TextView android:layout_width="48dp" android:layout_height="48dp"
+                            android:background="@drawable/bg_icon_circle" android:gravity="center"
+                            android:text="⏰" android:textSize="22sp" />
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp" android:text="Schedule Block"
+                            android:textColor="@color/guard_text" android:textSize="16sp"
+                            android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="সময় অনুযায়ী ব্লক" />
+                    </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                    <LinearLayout android:id="@+id/cardDashboard" android:layout_width="0dp"
+                        android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginRight="10dp"
+                        android:background="@drawable/bg_card" android:elevation="2dp"
+                        android:orientation="vertical" android:padding="16dp">
+                        <TextView android:layout_width="48dp" android:layout_height="48dp"
+                            android:background="@drawable/bg_icon_circle" android:gravity="center"
+                            android:text="📊" android:textSize="22sp" />
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp" android:text="Activity Dashboard"
+                            android:textColor="@color/guard_text" android:textSize="16sp"
+                            android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="স্ক্রিন টাইম ও রিপোর্ট" />
+                    </LinearLayout>
+
+                    <LinearLayout android:id="@+id/cardFocus" android:layout_width="0dp"
+                        android:layout_height="wrap_content" android:layout_weight="1"
+                        android:background="@drawable/bg_card" android:elevation="2dp"
+                        android:orientation="vertical" android:padding="16dp">
+                        <TextView android:layout_width="48dp" android:layout_height="48dp"
+                            android:background="@drawable/bg_icon_circle" android:gravity="center"
+                            android:text="🔒" android:textSize="22sp" />
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp" android:text="Focus Lock"
+                            android:textColor="@color/guard_text" android:textSize="16sp"
+                            android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="গভীর মনোযোগ" />
+                    </LinearLayout>
+            </LinearLayout>
+
+            <!-- Security settings -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:background="@drawable/bg_card"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView style="@style/GuardSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="সুরক্ষা সেটিংস" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal"
+                    android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <TextView android:layout_width="46dp" android:layout_height="46dp"
+                        android:background="@drawable/bg_icon_circle" android:gravity="center"
+                        android:text="🛡️" android:textSize="20sp" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_marginLeft="12dp" android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="App সুরক্ষা" android:textColor="@color/guard_text"
+                            android:textSize="16sp" android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="ব্লক করা app থেকে রক্ষা করুন" />
+                    </LinearLayout>
+                    <Switch android:id="@+id/switchAppProtection" style="@style/GuardSwitch"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:layout_marginLeft="62dp" android:background="#E6EEF7" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal"
+                    android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <TextView android:layout_width="46dp" android:layout_height="46dp"
+                        android:background="@drawable/bg_icon_circle" android:gravity="center"
+                        android:text="🔤" android:textSize="20sp" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_marginLeft="12dp" android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="Keyword Block" android:textColor="@color/guard_text"
+                            android:textSize="16sp" android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="নিজের keyword/domain ব্লক করুন" />
+                    </LinearLayout>
+                    <Switch android:id="@+id/switchKeywordBlock" style="@style/GuardSwitch"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:layout_marginLeft="62dp" android:background="#E6EEF7" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal"
+                    android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <TextView android:layout_width="46dp" android:layout_height="46dp"
+                        android:background="@drawable/bg_icon_circle" android:gravity="center"
+                        android:text="🔒" android:textSize="20sp" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_marginLeft="12dp" android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="Lock Mobile" android:textColor="@color/guard_text"
+                            android:textSize="16sp" android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="নির্দিষ্ট সময়ের জন্য ফোন লক (Focus Lock)" />
+                    </LinearLayout>
+                    <Switch android:id="@+id/switchLockMobile" style="@style/GuardSwitch"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:layout_marginLeft="62dp" android:background="#E6EEF7" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal"
+                    android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <TextView android:layout_width="46dp" android:layout_height="46dp"
+                        android:background="@drawable/bg_icon_circle" android:gravity="center"
+                        android:text="✈️" android:textSize="20sp" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_marginLeft="12dp" android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="Telegram Group &amp; Search Block" android:textColor="@color/guard_text"
+                            android:textSize="16sp" android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="Telegram-এ keyword ফিল্টার" />
+                    </LinearLayout>
+                    <Switch android:id="@+id/switchTelegram" style="@style/GuardSwitch"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:layout_marginLeft="62dp" android:background="#E6EEF7" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal"
+                    android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <TextView android:layout_width="46dp" android:layout_height="46dp"
+                        android:background="@drawable/bg_icon_circle" android:gravity="center"
+                        android:text="📘" android:textSize="20sp" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_marginLeft="12dp" android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="Facebook Reels" android:textColor="@color/guard_text"
+                            android:textSize="16sp" android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="ফেসবুক রিলস ব্লক করুন" />
+                    </LinearLayout>
+                    <Switch android:id="@+id/switchFbReels" style="@style/GuardSwitch"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:layout_marginLeft="62dp" android:background="#E6EEF7" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal"
+                    android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <TextView android:layout_width="46dp" android:layout_height="46dp"
+                        android:background="@drawable/bg_icon_circle" android:gravity="center"
+                        android:text="📸" android:textSize="20sp" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_marginLeft="12dp" android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="Instagram Reels" android:textColor="@color/guard_text"
+                            android:textSize="16sp" android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="ইনস্টাগ্রাম রিলস ব্লক করুন" />
+                    </LinearLayout>
+                    <Switch android:id="@+id/switchIgReels" style="@style/GuardSwitch"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:layout_marginLeft="62dp" android:background="#E6EEF7" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal"
+                    android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <TextView android:layout_width="46dp" android:layout_height="46dp"
+                        android:background="@drawable/bg_icon_circle" android:gravity="center"
+                        android:text="▶️" android:textSize="20sp" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_marginLeft="12dp" android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="YouTube Shorts" android:textColor="@color/guard_text"
+                            android:textSize="16sp" android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="ইউটিউব শর্টস ব্লক করুন" />
+                    </LinearLayout>
+                    <Switch android:id="@+id/switchYtShorts" style="@style/GuardSwitch"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:layout_marginLeft="62dp" android:background="#E6EEF7" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal"
+                    android:paddingTop="10dp" android:paddingBottom="10dp">
+                    <TextView android:layout_width="46dp" android:layout_height="46dp"
+                        android:background="@drawable/bg_icon_circle" android:gravity="center"
+                        android:text="🎵" android:textSize="20sp" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                        android:layout_marginLeft="12dp" android:layout_weight="1"
+                        android:orientation="vertical">
+                        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:text="TikTok" android:textColor="@color/guard_text"
+                            android:textSize="16sp" android:textStyle="bold" />
+                        <TextView style="@style/GuardHint" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:text="টিকটক ফিড ব্লক করুন" />
+                    </LinearLayout>
+                    <Switch android:id="@+id/switchTiktok" style="@style/GuardSwitch"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Permissions -->
+            <LinearLayout
+                android:id="@+id/cardPermissions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_card"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView style="@style/GuardSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="✅ Permission setup" />
+
+                <TextView style="@style/GuardHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="সবগুলো চালু থাকলে ব্লক সবচেয়ে ভালো কাজ করবে। উপরের অবস্থায় ✅ দেখলেই বুঝবে চালু আছে।" />
+
+                <Button android:id="@+id/btnAccessibility" style="@style/GuardSoftButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="1. Accessibility Service চালু করো" />
+                <Button android:id="@+id/btnOverlay" style="@style/GuardSoftButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="2. Display over other apps" />
+                <Button android:id="@+id/btnDeviceAdmin" style="@style/GuardSoftButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="3. Device Admin চালু করো" />
+                <Button android:id="@+id/btnBattery" style="@style/GuardSoftButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="4. Battery optimization exemption" />
+                <Button android:id="@+id/btnUsageAccess" style="@style/GuardSoftButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="5. Usage Access (স্ক্রিন টাইমের জন্য)" />
+            </LinearLayout>
+
+            <!-- App blocker -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_card"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView style="@style/GuardSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🚫 App Block" />
+
+                <TextView style="@style/GuardHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="নির্বাচিত app সর্বদা ব্লক থাকবে আপনার নিয়ন্ত্রণে। ফোনের সব app আইকনসহ দেখে বেছে নাও।" />
+
+                <Button android:id="@+id/btnAppPicker" style="@style/GuardPrimaryButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="📱 ডিভাইস থেকে app বেছে ব্লক করো" />
+
+                <TextView
+                    android:id="@+id/tvBlocklist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:lineSpacingMultiplier="1.3"
+                    android:textColor="@color/guard_text"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="⚠️ জনপ্রিয় অ্যাপস ও ব্লক"
+                    android:textColor="@color/guard_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/popularAppsContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="vertical" />
+
+                <TextView style="@style/GuardHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="✏️ কাস্টম প্যাকেজ যোগ করুন" />
+
+                <EditText android:id="@+id/etPackage" style="@style/GuardInput"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:hint="প্যাকেজের নাম (যেমন: com.example.app)"
+                    android:inputType="text" />
+
+                <Button android:id="@+id/btnAddPackage" style="@style/GuardRedButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="🔒 ব্লকলিস্টে যোগ করুন" />
+
+                <Button android:id="@+id/btnClearPackages" style="@style/GuardSoftButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Blocklist খালি করো (PIN লাগবে)" />
+            </LinearLayout>
+
+            <!-- Keyword blocker -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_card"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView style="@style/GuardSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🔤 Keyword / Domain Blocker" />
+
+                <EditText android:id="@+id/etKeyword" style="@style/GuardInput"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:hint="Keyword or domain"
+                    android:inputType="text" />
+
+                <Button android:id="@+id/btnAddKeyword" style="@style/GuardSoftButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Keyword যোগ করো" />
+
+                <TextView
+                    android:id="@+id/tvKeywords"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:lineSpacingMultiplier="1.3"
+                    android:textColor="@color/guard_text"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <!-- Schedule summary -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_card"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView style="@style/GuardSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🕘 Schedule Block" />
+
+                <TextView
+                    android:id="@+id/tvScheduleInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingMultiplier="1.3"
+                    android:textColor="@color/guard_text"
+                    android:textSize="15sp" />
+
+                <Button android:id="@+id/btnOpenSchedule" style="@style/GuardPrimaryButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="⏰ Schedule সেট করো" />
+            </LinearLayout>
+
+            <!-- Focus lock -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_card"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView style="@style/GuardSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🔒 Focus Lock" />
+
+                <TextView style="@style/GuardHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="যত মিনিট দেবে, ততক্ষণ protection বন্ধ করা যাবে না।" />
+
+                <EditText android:id="@+id/etFocusMinutes" style="@style/GuardInput"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:hint="Minutes, e.g. 60"
+                    android:inputType="number" />
+
+                <Switch android:id="@+id/switchHideInFocus" style="@style/GuardSwitch"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="🫥 Focus মোডে app hide করো (icon + recents)" />
+
+                <TextView style="@style/GuardHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Focus চলাকালে launcher থেকে icon লুকিয়ে থাকবে, Settings-এ এই app-এর পেজও খোলা যাবে না। Focus শেষ হলেই icon নিজে ফিরে আসবে।" />
+
+                <Button android:id="@+id/btnFocus" style="@style/GuardPrimaryButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Focus Lock শুরু করো" />
+            </LinearLayout>
+
+            <!-- PIN + power off -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_card"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView style="@style/GuardSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🔑 PIN ও Power Off Block" />
+
+                <EditText android:id="@+id/etPin" style="@style/GuardInput"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:hint="4+ digit PIN"
+                    android:inputType="numberPassword" />
+
+                <Button android:id="@+id/btnSetPin" style="@style/GuardSoftButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="PIN সেট করো" />
+
+                <Switch android:id="@+id/switchPowerOff" style="@style/GuardSwitch"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Power Off ব্লক (PIN ছাড়া বন্ধ নয়)" />
+
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:layout_marginTop="10dp" android:layout_marginBottom="6dp"
+                    android:background="#E6EEF7" />
+
+                <Switch android:id="@+id/switchPowerSchedule" style="@style/GuardSwitch"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="🕙 শুধু schedule অনুযায়ী Power Off ব্লক" />
+
+                <TextView style="@style/GuardHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="চালু থাকলে Schedule Block-এর সময়ের মধ্যেই Power Off ব্লক হবে (রাত পার হয়ে চলবে)। বন্ধ থাকলে সব সময় ব্লক হবে। বদলাতে PIN লাগবে।" />
+
+                <Button android:id="@+id/btnOpenSchedulePower" style="@style/GuardSoftButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="⏰ Schedule-এর সময় বদলাও" />
+
+                <TextView
+                    android:id="@+id/tvPowerStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:lineSpacingMultiplier="1.3"
+                    android:textColor="@color/guard_text"
+                    android:textSize="15sp" />
+
+                <TextView style="@style/GuardHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="নোট: Power বোতাম অনেকক্ষণ চেপে ধরে force restart hardware দিয়ে হয় — কোনো app দিয়েই সেটা আটকানো যায় না।" />
+            </LinearLayout>
+
+            <!-- Weekly report -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_card"
+                android:elevation="2dp"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView style="@style/GuardSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="📊 Weekly Report" />
+
+                <TextView
+                    android:id="@+id/tvReport"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:lineSpacingMultiplier="1.3"
+                    android:textColor="@color/guard_text"
+                    android:textSize="15sp" />
+
+                <Button android:id="@+id/btnReport" style="@style/GuardSoftButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Report দেখো" />
+
+                <Button android:id="@+id/btnOpenScreenTime" style="@style/GuardPrimaryButton"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="⏱️ অ্যাপ স্ক্রিন টাইম" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Bottom navigation -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:layout_height="68dp"
+        android:layout_gravity="bottom"
+        android:background="@color/white"
+        android:elevation="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="Clarity Guard - মুক্তির সঙ্গী" android:textSize="22sp" android:textStyle="bold" />
-        <TextView android:id="@+id/tvStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" android:text="Status" />
+        <TextView
+            android:id="@+id/btnNavHome"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="🏠&#10;HOME"
+            android:textColor="@color/guard_blue"
+            android:textSize="12sp"
+            android:textStyle="bold" />
 
-        <Switch android:id="@+id/switchProtection" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" android:text="Protection ON/OFF" />
+        <TextView
+            android:id="@+id/btnNavScreenTime"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="⏱️&#10;স্ক্রিন টাইম"
+            android:textColor="@color/guard_muted"
+            android:textSize="12sp"
+            android:textStyle="bold" />
 
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" android:text="Permissions" android:textStyle="bold" android:textSize="17sp" />
-        <Button android:id="@+id/btnAccessibility" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="1. Accessibility Service চালু করো" />
-        <Button android:id="@+id/btnOverlay" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="2. Display over other apps" />
-        <Button android:id="@+id/btnDeviceAdmin" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="3. Device Admin চালু করো" />
-        <Button android:id="@+id/btnBattery" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="4. Battery optimization exemption" />
-
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" android:text="App Blocker" android:textStyle="bold" android:textSize="17sp" />
-        <EditText android:id="@+id/etPackage" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="Package name, e.g. com.facebook.katana" android:inputType="text" />
-        <Button android:id="@+id/btnAddPackage" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Blocklist-এ যোগ করো" />
-        <Button android:id="@+id/btnClearPackages" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Blocklist খালি করো (PIN লাগবে)" />
-        <TextView android:id="@+id/tvBlocklist" android:layout_width="match_parent" android:layout_height="wrap_content" />
-
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" android:text="Keyword / Domain Blocker" android:textStyle="bold" android:textSize="17sp" />
-        <EditText android:id="@+id/etKeyword" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="Keyword or domain" android:inputType="text" />
-        <Button android:id="@+id/btnAddKeyword" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Keyword যোগ করো" />
-        <TextView android:id="@+id/tvKeywords" android:layout_width="match_parent" android:layout_height="wrap_content" />
-
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" android:text="Reels / Shorts / Telegram" android:textStyle="bold" android:textSize="17sp" />
-        <Switch android:id="@+id/switchReels" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Reels ও Shorts ব্লক (FB/IG/YT/TikTok/FB Lite)" />
-        <Switch android:id="@+id/switchTelegram" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Telegram content filter" />
-
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" android:text="Smart Schedule" android:textStyle="bold" android:textSize="17sp" />
-        <Switch android:id="@+id/switchSchedule" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Schedule অনুযায়ী ব্লক" />
-        <EditText android:id="@+id/etStartHour" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="Start hour (0-23), e.g. 9" android:inputType="number" />
-        <EditText android:id="@+id/etEndHour" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="End hour (0-23), e.g. 17" android:inputType="number" />
-        <Button android:id="@+id/btnSaveSchedule" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Schedule সেভ করো" />
-
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" android:text="Focus Lock" android:textStyle="bold" android:textSize="17sp" />
-        <EditText android:id="@+id/etFocusMinutes" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="Minutes, e.g. 60" android:inputType="number" />
-        <Button android:id="@+id/btnFocus" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Focus Lock শুরু করো" />
-
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" android:text="PIN ও Power Off Block" android:textStyle="bold" android:textSize="17sp" />
-        <EditText android:id="@+id/etPin" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:hint="4+ digit PIN" android:inputType="numberPassword" />
-        <Button android:id="@+id/btnSetPin" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="PIN সেট করো" />
-        <Switch android:id="@+id/switchPowerOff" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="Power Off ব্লক (PIN ছাড়া বন্ধ নয়)" />
-
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="16dp" android:text="Weekly Report" android:textStyle="bold" android:textSize="17sp" />
-        <TextView android:id="@+id/tvReport" android:layout_width="match_parent" android:layout_height="wrap_content" />
-        <Button android:id="@+id/btnReport" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginBottom="32dp" android:text="Report দেখো" />
+        <TextView
+            android:id="@+id/btnNavSettings"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="⚙️&#10;সেটিংস"
+            android:textColor="@color/guard_muted"
+            android:textSize="12sp"
+            android:textStyle="bold" />
     </LinearLayout>
-</ScrollView>
+</FrameLayout>

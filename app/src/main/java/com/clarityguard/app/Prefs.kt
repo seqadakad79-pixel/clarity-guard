@@ -1,7 +1,12 @@
 package com.clarityguard.app
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import java.security.MessageDigest
 import java.util.Calendar
 
@@ -37,26 +42,123 @@ object Prefs {
     fun setTelegramEnabled(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("telegram", v).apply()
 
+    // Per-platform reels/shorts toggles. Default follows the old single
+    // "reels" switch so existing users keep their setting.
+    fun fbReelsEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("fb_reels", reelsEnabled(ctx))
+    fun setFbReelsEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("fb_reels", v).apply()
+
+    fun igReelsEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("ig_reels", reelsEnabled(ctx))
+    fun setIgReelsEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("ig_reels", v).apply()
+
+    fun ytShortsEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("yt_shorts", reelsEnabled(ctx))
+    fun setYtShortsEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("yt_shorts", v).apply()
+
+    fun tiktokEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("tiktok_block", reelsEnabled(ctx))
+    fun setTiktokEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("tiktok_block", v).apply()
+
+    fun keywordBlockEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("keyword_block", true)
+    fun setKeywordBlockEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("keyword_block", v).apply()
+
     fun scheduleEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean("schedule", false)
     fun setScheduleEnabled(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("schedule", v).apply()
 
-    fun scheduleStart(ctx: Context): Int = prefs(ctx).getInt("sched_start", 9)
-    fun scheduleEnd(ctx: Context): Int = prefs(ctx).getInt("sched_end", 17)
+    fun scheduleStart(ctx: Context): Int = scheduleStartMinutes(ctx) / 60
+    fun scheduleEnd(ctx: Context): Int = scheduleEndMinutes(ctx) / 60
     fun setSchedule(ctx: Context, start: Int, end: Int) =
-        prefs(ctx).edit().putInt("sched_start", start).putInt("sched_end", end).apply()
+        setScheduleMinutes(ctx, start * 60, end * 60)
 
-    fun inSchedule(ctx: Context): Boolean {
-        if (!scheduleEnabled(ctx)) return false
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val start = scheduleStart(ctx)
-        val end = scheduleEnd(ctx)
-        return if (start <= end) hour in start until end else hour >= start || hour < end
+    /** Schedule window stored as minutes from midnight (time-picker friendly). */
+    fun scheduleStartMinutes(ctx: Context): Int =
+        prefs(ctx).getInt("sched_start_min", prefs(ctx).getInt("sched_start", 9) * 60)
+    fun scheduleEndMinutes(ctx: Context): Int =
+        prefs(ctx).getInt("sched_end_min", prefs(ctx).getInt("sched_end", 17) * 60)
+    fun setScheduleMinutes(ctx: Context, startMin: Int, endMin: Int) =
+        prefs(ctx).edit().putInt("sched_start_min", startMin)
+            .putInt("sched_end_min", endMin).apply()
+
+    private fun minuteInRange(minute: Int, start: Int, end: Int): Boolean = when {
+        start == end -> true
+        start < end -> minute in start until end
+        else -> minute >= start || minute < end
     }
 
+    private fun nowMinute(): Int {
+        val c = Calendar.getInstance()
+        return c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+    }
+
+    /** True when the clock is inside the schedule window (ignores the on/off switch). */
+    fun inScheduleWindow(ctx: Context): Boolean =
+        minuteInRange(nowMinute(), scheduleStartMinutes(ctx), scheduleEndMinutes(ctx))
+
+    fun inSchedule(ctx: Context): Boolean =
+        scheduleEnabled(ctx) && inScheduleWindow(ctx)
+
     fun focusEnd(ctx: Context): Long = prefs(ctx).getLong("focus_end", 0L)
-    fun setFocusEnd(ctx: Context, t: Long) =
+
+    fun setFocusEnd(ctx: Context, t: Long) {
         prefs(ctx).edit().putLong("focus_end", t).apply()
+        applyLauncherVisibility(ctx)
+        scheduleIconRestore(ctx)
+    }
+
+    // Hide the launcher icon while Focus Lock runs (default on, he asked).
+    fun hideInFocus(ctx: Context): Boolean = prefs(ctx).getBoolean("hide_in_focus", true)
+    fun setHideInFocus(ctx: Context, v: Boolean) {
+        prefs(ctx).edit().putBoolean("hide_in_focus", v).apply()
+        applyLauncherVisibility(ctx)
+    }
+
+    /**
+     * Hides/shows only the launcher alias. MainActivity itself stays
+     * launchable by explicit intent, so the user can never be locked out:
+     * the icon also restores at focus end via alarm, boot, any accessibility
+     * event, and opening the app by any route.
+     */
+    fun applyLauncherVisibility(ctx: Context) {
+        try {
+            val hide = hideInFocus(ctx) && focusActive(ctx)
+            val alias = ComponentName(ctx.packageName, ctx.packageName + ".LauncherAlias")
+            ctx.packageManager.setComponentEnabledSetting(
+                alias,
+                if (hide) PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        } catch (e: Exception) {
+            // Never let icon toggling crash the guard.
+        }
+    }
+
+    private fun scheduleIconRestore(ctx: Context) {
+        try {
+            val end = focusEnd(ctx)
+            if (end <= System.currentTimeMillis()) return
+            val intent = Intent(ctx, BootReceiver::class.java)
+            intent.action = "com.clarityguard.app.RESTORE_ICON"
+            val pending = PendingIntent.getBroadcast(
+                ctx, 77, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarm = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            // Inexact alarm: no exact-alarm permission needed; may fire a
+            // little late, the other restore paths cover the gap.
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, end + 1000L, pending)
+        } catch (e: Exception) {
+            // Best effort only.
+        }
+    }
 
     fun focusActive(ctx: Context): Boolean = System.currentTimeMillis() < focusEnd(ctx)
 
@@ -72,6 +174,29 @@ object Prefs {
     fun setPowerOffBlock(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("power_off", v).apply()
 
+    // Power-off block schedule: when enabled, the power-off block only applies
+    // inside its own hours (overnight ranges like 22-6 supported), or during
+    // Focus Lock. When disabled, the power-off block applies all the time.
+    fun powerScheduleEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("power_schedule", false)
+    fun setPowerScheduleEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("power_schedule", v).apply()
+
+    // The power-off schedule uses the same window as Schedule Block.
+    fun powerScheduleStart(ctx: Context): Int = scheduleStartMinutes(ctx) / 60
+    fun powerScheduleEnd(ctx: Context): Int = scheduleEndMinutes(ctx) / 60
+
+    fun inPowerSchedule(ctx: Context): Boolean =
+        powerScheduleEnabled(ctx) && inScheduleWindow(ctx)
+
+    /** Effective power-off block state right now. */
+    fun powerOffBlockActive(ctx: Context): Boolean {
+        if (!powerOffBlock(ctx)) return false
+        if (focusActive(ctx)) return true
+        if (powerScheduleEnabled(ctx)) return inPowerSchedule(ctx)
+        return true
+    }
+
     private fun hash(pin: String): String {
         val bytes = MessageDigest.getInstance("SHA-256").digest(pin.toByteArray())
         return bytes.joinToString("") { "%02x".format(it) }
@@ -84,6 +209,26 @@ object Prefs {
     fun verifyPin(ctx: Context, pin: String): Boolean {
         val stored = prefs(ctx).getString("pin_hash", null) ?: return true
         return stored == hash(pin)
+    }
+
+    // Per-app daily screen-time limits, stored as "pkg=minutes;pkg=minutes".
+    fun screenLimits(ctx: Context): MutableMap<String, Int> {
+        val raw = prefs(ctx).getString("screen_limits", "") ?: ""
+        val map = HashMap<String, Int>()
+        for (part in raw.split(";")) {
+            if (part.isBlank()) continue
+            val pkg = part.substringBefore("=")
+            val min = part.substringAfter("=", "").toIntOrNull()
+            if (pkg.isNotBlank() && min != null && min > 0) map[pkg] = min
+        }
+        return map
+    }
+
+    fun setScreenLimit(ctx: Context, pkg: String, minutes: Int?) {
+        val map = screenLimits(ctx)
+        if (minutes == null || minutes <= 0) map.remove(pkg) else map[pkg] = minutes
+        val raw = map.entries.joinToString(";") { "${it.key}=${it.value}" }
+        prefs(ctx).edit().putString("screen_limits", raw).apply()
     }
 
     fun recordBlock(ctx: Context, reason: String) {

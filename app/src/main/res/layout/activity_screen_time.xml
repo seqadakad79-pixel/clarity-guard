@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/guard_bg"
+    android:orientation="vertical"
+    android:padding="18dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="⏱️ অ্যাপ স্ক্রিন টাইম"
+        android:textColor="@color/guard_text"
+        android:textSize="24sp"
+        android:textStyle="bold" />
+
+    <TextView style="@style/GuardHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="প্রতিটি app-এর দৈনিক সময়সীমা নির্ধারণ করুন। সময় শেষ হলে app ব্লক হবে।" />
+
+    <EditText
+        android:id="@+id/etSearch"
+        style="@style/GuardInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:hint="🔍 অ্যাপ খুঁজুন..."
+        android:inputType="text"
+        android:singleLine="true" />
+
+    <TextView style="@style/GuardHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="⚠️ সীমা পরিবর্তন বা বন্ধ করতে PIN লাগবে (PIN সেট থাকলে)।" />
+
+    <LinearLayout
+        android:id="@+id/usageAccessCard"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_card"
+        android:orientation="vertical"
+        android:padding="18dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Usage Access permission দরকার"
+            android:textColor="@color/guard_text"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView style="@style/GuardHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="কোন app কতক্ষণ ব্যবহার হয়েছে জানতে এই permission লাগবে। Settings-এ Clarity Guard বেছে Allow করো।" />
+
+        <Button
+            android:id="@+id/btnGrantUsage"
+            style="@style/GuardPrimaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Usage Access চালু করো" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/progressLoading"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="28dp" />
+
+    <ListView
+        android:id="@+id/listApps"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="8dp" />
+</LinearLayout>

@@ -9,6 +9,8 @@
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <application
         android:allowBackup="true"
@@ -19,14 +21,48 @@
         android:theme="@style/Theme.ClarityGuard"
         tools:targetApi="34">
 
+        <!-- MainActivity stays launchable by explicit intent; only the
+             launcher alias below is toggled to hide the icon in Focus mode. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:excludeFromRecents="true"
+            android:exported="true" />
+
+        <activity-alias
+            android:name=".LauncherAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity
+            android:name=".AppPickerActivity"
+            android:exported="false"
+            android:label="App বেছে ব্লক করো" />
+
+        <activity
+            android:name=".ScheduleActivity"
+            android:exported="false"
+            android:label="Schedule Block" />
+
+        <activity
+            android:name=".ScreenTimeActivity"
+            android:exported="false"
+            android:label="অ্যাপ স্ক্রিন টাইম" />
+
+        <activity
+            android:name=".FocusLockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Focus Lock"
+            android:theme="@style/Theme.ClarityGuard.Block" />
 
         <activity
             android:name=".BlockActivity"
@@ -68,6 +104,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="com.clarityguard.app.RESTORE_ICON" />
             </intent-filter>
         </receiver>
 
