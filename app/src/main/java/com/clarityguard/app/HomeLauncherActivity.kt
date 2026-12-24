@@ -150,7 +150,7 @@ class HomeLauncherActivity : AppCompatActivity() {
             textSize = 15f
             setTextColor(Color.argb(220, 255, 255, 255))
             gravity = Gravity.CENTER
-            lineSpacingMultiplier = 1.35f
+            setLineSpacing(0f, 1.35f)
         }
         tvBattery = TextView(this).apply {
             textSize = 12.5f
