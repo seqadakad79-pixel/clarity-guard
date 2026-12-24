@@ -1,67 +1,101 @@
 package com.clarityguard.app
 
+import android.app.Activity
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.provider.MediaStore
+import android.provider.Settings
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
 /**
- * Clarity Guard Home launcher (v1.3.4).
- *
- * Optional DEFAULT HOME app: replaces the ColorOS home screen (not the
- * OS itself). Clock/date, slogan, favorite/allowed apps grid, all-apps
- * drawer respecting blocks, PIN-gated Clarity Guard settings entry.
- * During Danger Lock this home shows ONLY the Danger screen content
- * (allowed apps + countdown, no drawer/settings/menu). Back does
- * nothing. Everything is wrapped so the launcher can never crash-loop:
- * on any failure it shows a simple fallback with a settings button.
+ * Clarity Guard Home launcher (v1.3.5) — familiar ColorOS-style home,
+ * own design, no copied assets: wallpaper gradient, clock/date widget
+ * area, search pill, 4-column icon grid, page dots, bottom dock,
+ * swipe-up app drawer with search, long-press home/app menus, and real
+ * Android widgets (AppWidgetHost). Dhaka time, "Stay Focus Your Goal",
+ * Quick Toggles. During Danger Lock: Danger screen only (allowed apps
+ * + countdown + toggles; no widgets/drawer/search/dock/settings).
+ * Everything crash-guarded: a bad widget must never crash the launcher.
  */
 class HomeLauncherActivity : AppCompatActivity() {
 
     private data class HomeApp(val label: String, val pkg: String, val icon: Drawable?)
 
+    private lateinit var frame: FrameLayout
     private lateinit var root: LinearLayout
     private lateinit var tvClock: TextView
     private lateinit var tvSub: TextView
     private lateinit var tvGreeting: TextView
     private lateinit var tvBattery: TextView
+    private lateinit var searchPill: TextView
+    private lateinit var widgetsScroll: ScrollView
+    private lateinit var widgetsBox: LinearLayout
+    private lateinit var grid: GridView
+    private lateinit var pageDots: TextView
     private lateinit var togglesCard: View
     private lateinit var dock: LinearLayout
-    private lateinit var grid: GridView
-    private lateinit var btnDrawer: Button
-    private lateinit var btnSettings: Button
+    private lateinit var drawer: LinearLayout
+    private lateinit var drawerGrid: GridView
+    private lateinit var drawerSearch: EditText
+
     private var apps: List<HomeApp> = emptyList()
+    private var allApps: List<HomeApp> = emptyList()
+    private var drawerApps: List<HomeApp> = emptyList()
     private var drawerOpen = false
+
+    private lateinit var widgetHost: AppWidgetHost
+    private lateinit var widgetManager: AppWidgetManager
+    private var pendingWidgetId = -1
+    private var pendingWidgetInfo: AppWidgetProviderInfo? = null
+
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
         override fun run() {
-            try { updateHeader() } catch (e: Exception) { Prefs.recordError(this@HomeLauncherActivity, "homeTicker", e) }
+            try { updateHeader() } catch (e: Exception) {
+                Prefs.recordError(this@HomeLauncherActivity, "homeTicker", e)
+            }
             handler.postDelayed(this, 1000L)
         }
     }
+    private var touchDownY = 0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
+            widgetManager = AppWidgetManager.getInstance(this)
+            widgetHost = AppWidgetHost(this, WIDGET_HOST_ID)
             buildUi()
+            restoreWidgets()
         } catch (e: Exception) {
             Prefs.recordError(this, "homeCreate", e)
             val tv = TextView(this)
@@ -78,6 +112,9 @@ class HomeLauncherActivity : AppCompatActivity() {
             loadApps()
             handler.removeCallbacks(ticker)
             handler.post(ticker)
+            try { widgetHost.startListening() } catch (e: Exception) {
+                Prefs.recordError(this, "widgetListen", e)
+            }
         } catch (e: Exception) {
             Prefs.recordError(this, "homeResume", e)
         }
@@ -85,36 +122,67 @@ class HomeLauncherActivity : AppCompatActivity() {
 
     override fun onPause() {
         handler.removeCallbacks(ticker)
+        try { widgetHost.stopListening() } catch (ignored: Exception) {}
         super.onPause()
     }
 
-    @Deprecated("Back on home does nothing")
+    @Deprecated("Back on home closes drawer only")
     override fun onBackPressed() {
-        if (drawerOpen) {
-            drawerOpen = false
-            loadApps()
-        }
+        if (drawerOpen) closeDrawer()
         // else: home screen, back intentionally does nothing.
+    }
+
+    /** Swipe up = app drawer, swipe down in drawer = close. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        try {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> touchDownY = ev.y
+                MotionEvent.ACTION_UP -> {
+                    val dy = ev.y - touchDownY
+                    val danger = Prefs.dangerLockActive(this)
+                    if (!danger && !drawerOpen && dy < -160f) openDrawer()
+                    else if (drawerOpen && dy > 220f) closeDrawer()
+                }
+            }
+        } catch (ignored: Exception) {}
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun dp(v: Int): Int =
+        (v * resources.displayMetrics.density).toInt()
+
+    private fun glass(radiusDp: Int, alpha: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(Color.argb(alpha, 255, 255, 255))
+            setStroke(dp(1), Color.argb(70, 255, 255, 255))
+        }
+
+    private fun applyWallpaper() {
+        val palette = ThemeColors.palette(this)
+        val styles = listOf(
+            intArrayOf(palette.dark, Color.parseColor("#0B1226"),
+                ThemeColors.withAlpha(palette.primary, 210)),
+            intArrayOf(Color.parseColor("#062F2A"), Color.parseColor("#0B3D2E"),
+                Color.parseColor("#12805C")),
+            intArrayOf(Color.parseColor("#2B1055"), Color.parseColor("#4A1D7A"),
+                Color.parseColor("#8E44AD")),
+            intArrayOf(Color.parseColor("#3A1503"), Color.parseColor("#7A2E0E"),
+                Color.parseColor("#D35400")),
+            intArrayOf(Color.parseColor("#0A1F44"), Color.parseColor("#123A7A"),
+                Color.parseColor("#1E88E5"))
+        )
+        val colors = styles[Prefs.wallpaperStyle(this).coerceIn(0, styles.lastIndex)]
+        frame.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR, colors
+        )
     }
 
     private fun buildUi() {
         val palette = ThemeColors.palette(this)
-        val density = resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density).toInt()
-
-        // Premium home (v1.3.5): dynamic-color gradient, glass cards,
-        // elegant clock, Dhaka time, battery chip, Quick Toggles, dock.
-        val frame = android.widget.FrameLayout(this).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    palette.dark,
-                    Color.parseColor("#0B1226"),
-                    ThemeColors.withAlpha(palette.primary, 210)
-                )
-            )
-        }
-        // Soft floating orbs for depth.
+        frame = FrameLayout(this)
+        applyWallpaper()
         fun orb(sizeDp: Int, gravity: Int, alpha: Float): View =
             View(this).apply {
                 background = GradientDrawable().apply {
@@ -122,7 +190,7 @@ class HomeLauncherActivity : AppCompatActivity() {
                     setColor(ThemeColors.withAlpha(palette.light, 70))
                 }
                 this.alpha = alpha
-                layoutParams = android.widget.FrameLayout.LayoutParams(
+                layoutParams = FrameLayout.LayoutParams(
                     dp(sizeDp), dp(sizeDp), gravity
                 )
             }
@@ -131,49 +199,50 @@ class HomeLauncherActivity : AppCompatActivity() {
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(40), dp(22), dp(18))
+            setPadding(dp(20), dp(34), dp(20), dp(14))
+            isLongClickable = true
+            setOnLongClickListener {
+                if (!Prefs.dangerLockActive(this@HomeLauncherActivity)) {
+                    showHomeMenu()
+                }
+                true
+            }
         }
         tvGreeting = TextView(this).apply {
-            textSize = 16f
+            textSize = 15f
             setTextColor(ThemeColors.withAlpha(palette.light, 255))
             gravity = Gravity.CENTER
             letterSpacing = 0.04f
         }
         tvClock = TextView(this).apply {
-            textSize = 68f
+            textSize = 62f
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, dp(2), 0, 0)
         }
         tvSub = TextView(this).apply {
-            textSize = 15f
+            textSize = 14.5f
             setTextColor(Color.argb(220, 255, 255, 255))
             gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.35f)
+            setLineSpacing(0f, 1.3f)
         }
         tvBattery = TextView(this).apply {
-            textSize = 12.5f
+            textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             setPadding(dp(14), dp(5), dp(14), dp(5))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(20).toFloat()
-                setColor(Color.argb(46, 255, 255, 255))
-                setStroke(dp(1), Color.argb(70, 255, 255, 255))
-            }
+            background = glass(20, 46)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(10)
+                topMargin = dp(8)
             }
         }
         val slogan = TextView(this).apply {
             text = "Stay Focus Your Goal"
-            textSize = 15f
+            textSize = 14.5f
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.06f
             gravity = Gravity.CENTER
@@ -188,46 +257,75 @@ class HomeLauncherActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(12)
-                bottomMargin = dp(14)
+                topMargin = dp(10)
             }
         }
-        grid = GridView(this).apply {
-            numColumns = 4
-            verticalSpacing = dp(14)
-            horizontalSpacing = dp(10)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            )
-            setOnItemClickListener { _, _, pos, _ ->
-                apps.getOrNull(pos)?.let { launch(it) }
-            }
-        }
-        togglesCard = QuickToggles.build(this)
-        (togglesCard.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(10)
-
-        // Bottom dock: Phone, Messages, All Apps, Clarity Guard.
-        dock = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(26).toFloat()
-                setColor(Color.argb(52, 255, 255, 255))
-                setStroke(dp(1), Color.argb(70, 255, 255, 255))
-            }
+        // ColorOS-style search pill: opens the app drawer search.
+        searchPill = TextView(this).apply {
+            text = "Search apps"
+            textSize = 14f
+            setTextColor(Color.argb(210, 255, 255, 255))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(11), dp(18), dp(11))
+            background = glass(26, 52)
+            setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0)
+            compoundDrawablePadding = dp(10)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(12) }
+            setOnClickListener {
+                if (!Prefs.dangerLockActive(this@HomeLauncherActivity)) {
+                    openDrawer()
+                }
+            }
         }
-        btnDrawer = dockButton("All Apps", R.drawable.ic_apps) {
-            drawerOpen = !drawerOpen
-            loadApps()
+        // Widgets area (hidden in Danger).
+        widgetsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
-        btnSettings = dockButton("Clarity", R.drawable.ic_shield) {
-            openSettings()
+        widgetsScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(170)
+            ).apply { topMargin = dp(10) }
+            visibility = View.GONE
+            addView(widgetsBox)
+        }
+        grid = GridView(this).apply {
+            numColumns = 4
+            verticalSpacing = dp(12)
+            horizontalSpacing = dp(10)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ).apply { topMargin = dp(12) }
+            setOnItemClickListener { _, _, pos, _ ->
+                apps.getOrNull(pos)?.let { launch(it) }
+            }
+            setOnItemLongClickListener { _, _, pos, _ ->
+                apps.getOrNull(pos)?.let { showAppMenu(it) }
+                true
+            }
+        }
+        pageDots = TextView(this).apply {
+            text = "● ○"
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(Color.argb(220, 255, 255, 255))
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        togglesCard = QuickToggles.build(this)
+        (togglesCard.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(6)
+
+        // ColorOS-style bottom dock.
+        dock = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = glass(26, 52)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
         }
         dock.addView(dockButton("Phone", R.drawable.ic_phone) {
             launchByIntent(Intent(Intent.ACTION_DIAL), "Phone")
@@ -239,56 +337,151 @@ class HomeLauncherActivity : AppCompatActivity() {
                 "Messages"
             )
         })
-        dock.addView(btnDrawer)
-        dock.addView(btnSettings)
+        dock.addView(dockButton("Chrome", R.drawable.ic_browser) {
+            launchPackageOrIntent(
+                "com.android.chrome",
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")),
+                "Chrome"
+            )
+        })
+        dock.addView(dockButton("Camera", R.drawable.ic_video_search) {
+            launchByIntent(Intent(MediaStore.ACTION_IMAGE_CAPTURE), "Camera")
+        })
 
         root.addView(tvGreeting)
         root.addView(tvClock)
         root.addView(tvSub)
         root.addView(tvBattery)
         root.addView(slogan)
+        root.addView(searchPill)
+        root.addView(widgetsScroll)
         root.addView(grid)
+        root.addView(pageDots)
         root.addView(togglesCard)
         root.addView(dock)
         frame.addView(root)
+        buildDrawer()
         setContentView(frame)
 
-        // Gentle staggered entrance (light; cancelled with the view).
-        listOf(tvGreeting, tvClock, tvSub, slogan, grid, togglesCard, dock)
+        listOf(tvGreeting, tvClock, tvSub, slogan, searchPill, grid, dock)
             .forEachIndexed { i, view ->
                 view.alpha = 0f
-                view.translationY = dp(18).toFloat()
+                view.translationY = dp(16).toFloat()
                 view.animate().alpha(1f).translationY(0f)
-                    .setStartDelay(60L * i).setDuration(420L).start()
+                    .setStartDelay(50L * i).setDuration(400L).start()
             }
         updateHeader()
+    }
+
+    private fun buildDrawer() {
+        drawer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(40), dp(20), dp(16))
+            setBackgroundColor(Color.argb(242, 8, 14, 32))
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        drawer.addView(TextView(this).apply {
+            text = "All Apps"
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        drawerSearch = EditText(this).apply {
+            hint = "Search apps"
+            setHintTextColor(Color.argb(170, 255, 255, 255))
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            background = glass(26, 52)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+            addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(s: Editable?) {
+                    filterDrawer(s?.toString() ?: "")
+                }
+                override fun beforeTextChanged(
+                    s: CharSequence?, a: Int, b: Int, c: Int
+                ) {}
+                override fun onTextChanged(
+                    s: CharSequence?, a: Int, b: Int, c: Int
+                ) {}
+            })
+        }
+        drawer.addView(drawerSearch)
+        drawerGrid = GridView(this).apply {
+            numColumns = 4
+            verticalSpacing = dp(14)
+            horizontalSpacing = dp(10)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ).apply { topMargin = dp(14) }
+            setOnItemClickListener { _, _, pos, _ ->
+                drawerApps.getOrNull(pos)?.let { launch(it) }
+            }
+            setOnItemLongClickListener { _, _, pos, _ ->
+                drawerApps.getOrNull(pos)?.let { showAppMenu(it) }
+                true
+            }
+        }
+        drawer.addView(drawerGrid)
+        drawer.addView(Button(this).apply {
+            text = "Close"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = glass(22, 52)
+            setOnClickListener { closeDrawer() }
+        })
+        frame.addView(drawer)
+    }
+
+    private fun openDrawer() {
+        if (Prefs.dangerLockActive(this)) return
+        drawerOpen = true
+        filterDrawer(drawerSearch.text.toString())
+        drawer.visibility = View.VISIBLE
+        drawer.alpha = 0f
+        drawer.animate().alpha(1f).setDuration(220L).start()
+    }
+
+    private fun closeDrawer() {
+        drawerOpen = false
+        drawer.visibility = View.GONE
+    }
+
+    private fun filterDrawer(query: String) {
+        val q = query.trim().lowercase()
+        drawerApps = if (q.isEmpty()) allApps
+            else allApps.filter { it.label.lowercase().contains(q) }
+        drawerGrid.adapter = HomeAdapter(drawerApps)
     }
 
     private fun dockButton(
         label: String,
         iconRes: Int,
         onClick: () -> Unit
-    ): Button {
-        val density = resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density).toInt()
-        return Button(this).apply {
-            text = label
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            isAllCaps = false
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(18).toFloat()
-                setColor(Color.argb(34, 255, 255, 255))
-            }
-            setCompoundDrawablesWithIntrinsicBounds(0, iconRes, 0, 0)
-            compoundDrawablePadding = dp(3)
-            setPadding(dp(4), dp(8), dp(4), dp(6))
-            layoutParams = LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { setMargins(dp(4), 0, dp(4), 0) }
-            setOnClickListener { onClick() }
+    ): Button = Button(this).apply {
+        text = label
+        textSize = 11.5f
+        setTextColor(Color.WHITE)
+        isAllCaps = false
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(18).toFloat()
+            setColor(Color.argb(34, 255, 255, 255))
         }
+        setCompoundDrawablesWithIntrinsicBounds(0, iconRes, 0, 0)
+        compoundDrawablePadding = dp(3)
+        setPadding(dp(4), dp(8), dp(4), dp(6))
+        layoutParams = LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { setMargins(dp(4), 0, dp(4), 0) }
+        setOnClickListener { onClick() }
     }
 
     private fun launchByIntent(intent: Intent, label: String) {
@@ -299,6 +492,19 @@ class HomeLauncherActivity : AppCompatActivity() {
             Toast.makeText(this, "Cannot open $label", Toast.LENGTH_SHORT)
                 .show()
         }
+    }
+
+    private fun launchPackageOrIntent(
+        pkg: String,
+        fallback: Intent,
+        label: String
+    ) {
+        val launch = packageManager.getLaunchIntentForPackage(pkg)
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try { startActivity(launch); return } catch (ignored: Exception) {}
+        }
+        launchByIntent(fallback, label)
     }
 
     private fun updateHeader() {
@@ -327,38 +533,58 @@ class HomeLauncherActivity : AppCompatActivity() {
             else -> DhakaTime.dateLine()
         }
         val danger = Prefs.dangerLockActive(this)
-        // Danger: no drawer/settings/menu. Quick Toggles stay (data/Wi-Fi).
-        btnDrawer.visibility = if (danger) View.GONE else View.VISIBLE
-        btnSettings.visibility = if (danger) View.GONE else View.VISIBLE
-        btnDrawer.text = if (drawerOpen) "Favorites" else "All Apps"
+        // Danger: no widgets/drawer/search/dock/menu. Toggles stay.
+        searchPill.visibility = if (danger) View.GONE else View.VISIBLE
+        dock.visibility = if (danger) View.GONE else View.VISIBLE
+        pageDots.visibility = if (danger) View.GONE else View.VISIBLE
+        widgetsScroll.visibility =
+            if (!danger && widgetsBox.childCount > 0) View.VISIBLE
+            else View.GONE
+        if (danger && drawerOpen) closeDrawer()
     }
 
     private fun loadApps() {
         Thread {
-            val loaded = try {
+            var loadedHome: List<HomeApp> = emptyList()
+            var loadedAll: List<HomeApp> = emptyList()
+            try {
                 val danger = Prefs.dangerLockActive(this)
                 val blocked = Prefs.blockedPackages(this)
                 val favorites = Prefs.launcherFavorites(this)
                 val all = AppListLoader.load(this, false, emptySet())
                     .filter { it.hasLauncher && it.packageName != packageName }
+                    .sortedBy { it.label.lowercase() }
+                loadedAll = all
+                    .filter { !blocked.contains(it.packageName) }
+                    .map {
+                        HomeApp(it.label, it.packageName,
+                            AppListLoader.icon(this, it.packageName))
+                    }
                 val chosen = when {
-                    danger -> all.filter { Prefs.dangerWhitelist(this).contains(it.packageName) }
-                    drawerOpen -> all.filter { !blocked.contains(it.packageName) }
-                    favorites.isNotEmpty() ->
-                        all.filter { favorites.contains(it.packageName) && !blocked.contains(it.packageName) }
-                    else -> all.filter { !blocked.contains(it.packageName) }.take(16)
+                    danger -> all.filter {
+                        Prefs.dangerWhitelist(this).contains(it.packageName)
+                    }
+                    favorites.isNotEmpty() -> all.filter {
+                        favorites.contains(it.packageName) &&
+                            !blocked.contains(it.packageName)
+                    }
+                    else -> all.filter {
+                        !blocked.contains(it.packageName)
+                    }.take(16)
                 }
-                chosen.sortedBy { it.label.lowercase() }.map {
-                    HomeApp(it.label, it.packageName, AppListLoader.icon(this, it.packageName))
+                loadedHome = chosen.map {
+                    HomeApp(it.label, it.packageName,
+                        AppListLoader.icon(this, it.packageName))
                 }
             } catch (e: Exception) {
                 Prefs.recordError(this, "homeLoadApps", e)
-                emptyList()
             }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                apps = loaded
-                grid.adapter = HomeAdapter()
+                apps = loadedHome
+                allApps = loadedAll
+                grid.adapter = HomeAdapter(apps)
+                if (drawerOpen) filterDrawer(drawerSearch.text.toString())
                 updateHeader()
             }
         }.start()
@@ -369,12 +595,14 @@ class HomeLauncherActivity : AppCompatActivity() {
             if (Prefs.blockedPackages(this).contains(app.pkg) &&
                 Prefs.isProtectionEnabled(this)
             ) {
-                Toast.makeText(this, "This app is blocked.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "This app is blocked.",
+                    Toast.LENGTH_SHORT).show()
                 return
             }
             val intent = packageManager.getLaunchIntentForPackage(app.pkg)
             if (intent == null) {
-                Toast.makeText(this, "Cannot open " + app.label, Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Cannot open " + app.label,
+                    Toast.LENGTH_SHORT).show()
                 return
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -384,13 +612,83 @@ class HomeLauncherActivity : AppCompatActivity() {
         }
     }
 
+    // ------------------------------------------------------ long-press menus
+
+    private fun showHomeMenu() {
+        val items = arrayOf(
+            "Add Widget", "Wallpaper", "Choose favorite apps",
+            "Home settings"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Home")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showWidgetPicker()
+                    1 -> {
+                        val next = (Prefs.wallpaperStyle(this) + 1) % 5
+                        Prefs.setWallpaperStyle(this, next)
+                        applyWallpaper()
+                        Toast.makeText(this, "Wallpaper changed",
+                            Toast.LENGTH_SHORT).show()
+                    }
+                    2 -> startActivity(
+                        Intent(this, AppPickerActivity::class.java)
+                            .putExtra("mode", "launcher")
+                    )
+                    3 -> openSettings()
+                }
+            }
+            .show()
+    }
+
+    private fun showAppMenu(app: HomeApp) {
+        if (Prefs.dangerLockActive(this)) return
+        val favorites = Prefs.launcherFavorites(this)
+        val favLabel = if (favorites.contains(app.pkg))
+            "Remove from favorites" else "Add to favorites"
+        val items = arrayOf("App info", favLabel, "Block app")
+        AlertDialog.Builder(this)
+            .setTitle(app.label)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> try {
+                        startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                .setData(Uri.parse("package:" + app.pkg))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (e: Exception) {
+                        Toast.makeText(this, "Cannot open App info",
+                            Toast.LENGTH_SHORT).show()
+                    }
+                    1 -> {
+                        val set = Prefs.launcherFavorites(this)
+                        if (set.contains(app.pkg)) set.remove(app.pkg)
+                        else set.add(app.pkg)
+                        Prefs.setLauncherFavorites(this, set)
+                        loadApps()
+                    }
+                    2 -> {
+                        val set = Prefs.blockedPackages(this)
+                        set.add(app.pkg)
+                        Prefs.setBlockedPackages(this, set)
+                        Toast.makeText(this, app.label + " blocked",
+                            Toast.LENGTH_SHORT).show()
+                        loadApps()
+                    }
+                }
+            }
+            .show()
+    }
+
     private fun openSettings() {
         if (!Prefs.hasPin(this)) {
             startActivity(Intent(this, MainActivity::class.java))
             return
         }
         val input = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            inputType = InputType.TYPE_CLASS_NUMBER or
+                InputType.TYPE_NUMBER_VARIATION_PASSWORD
             hint = "PIN"
         }
         AlertDialog.Builder(this)
@@ -401,39 +699,231 @@ class HomeLauncherActivity : AppCompatActivity() {
                 if (Prefs.verifyPin(this, input.text.toString())) {
                     startActivity(Intent(this, MainActivity::class.java))
                 } else {
-                    Toast.makeText(this, "Wrong PIN", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Wrong PIN", Toast.LENGTH_SHORT)
+                        .show()
                 }
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
-    private inner class HomeAdapter : BaseAdapter() {
-        override fun getCount(): Int = apps.size
-        override fun getItem(position: Int): HomeApp = apps[position]
+    // ------------------------------------------------------------- widgets
+
+    private fun restoreWidgets() {
+        widgetsBox.removeAllViews()
+        val validIds = mutableListOf<Int>()
+        for (id in Prefs.widgetIds(this)) {
+            try {
+                val info = widgetManager.getAppWidgetInfo(id)
+                if (info == null) {
+                    try { widgetHost.deleteAppWidgetId(id) }
+                    catch (ignored: Exception) {}
+                    continue
+                }
+                addWidgetView(id, info)
+                validIds.add(id)
+            } catch (e: Exception) {
+                Prefs.recordError(this, "widgetRestore", e)
+            }
+        }
+        if (validIds.size != Prefs.widgetIds(this).size) {
+            Prefs.setWidgetIds(this, validIds)
+        }
+        updateHeader()
+    }
+
+    private fun addWidgetView(id: Int, info: AppWidgetProviderInfo) {
+        try {
+            val hostView: AppWidgetHostView =
+                widgetHost.createView(this, id, info)
+            hostView.setAppWidget(id, info)
+            hostView.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(150)
+            ).apply { bottomMargin = dp(10) }
+            hostView.background = glass(20, 40)
+            hostView.isLongClickable = true
+            hostView.setOnLongClickListener {
+                AlertDialog.Builder(this)
+                    .setTitle("Remove widget?")
+                    .setMessage("This widget will be removed from Home.")
+                    .setPositiveButton("Remove") { _, _ ->
+                        removeWidget(id, hostView)
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+                true
+            }
+            widgetsBox.addView(hostView)
+        } catch (e: Exception) {
+            // A bad widget must never crash the launcher.
+            Prefs.recordError(this, "widgetCreateView", e)
+            Toast.makeText(this, "Widget could not be loaded",
+                Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun removeWidget(id: Int, view: View) {
+        try { widgetHost.deleteAppWidgetId(id) } catch (ignored: Exception) {}
+        widgetsBox.removeView(view)
+        Prefs.setWidgetIds(this, Prefs.widgetIds(this).filter { it != id })
+        updateHeader()
+    }
+
+    private fun showWidgetPicker() {
+        try {
+            val providers = widgetManager.installedProviders
+                .sortedBy { it.loadLabel(packageManager).lowercase() }
+            if (providers.isEmpty()) {
+                Toast.makeText(this, "No widgets available",
+                    Toast.LENGTH_SHORT).show()
+                return
+            }
+            val labels = providers.map {
+                it.loadLabel(packageManager) + "  (" +
+                    it.provider.packageName + ")"
+            }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Add Widget")
+                .setItems(labels) { _, which ->
+                    bindWidget(providers[which])
+                }
+                .show()
+        } catch (e: Exception) {
+            Prefs.recordError(this, "widgetPicker", e)
+            Toast.makeText(this, "Widgets could not be loaded",
+                Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun bindWidget(info: AppWidgetProviderInfo) {
+        try {
+            val id = widgetHost.allocateAppWidgetId()
+            pendingWidgetId = id
+            pendingWidgetInfo = info
+            val allowed = try {
+                widgetManager.bindAppWidgetIdIfAllowed(id, info.provider)
+            } catch (e: Exception) {
+                false
+            }
+            if (allowed) {
+                configureOrFinishWidget(id, info)
+            } else {
+                val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,
+                        info.provider)
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, REQ_BIND_WIDGET)
+            }
+        } catch (e: Exception) {
+            Prefs.recordError(this, "widgetBind", e)
+            Toast.makeText(this, "Widget could not be added",
+                Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun configureOrFinishWidget(
+        id: Int,
+        info: AppWidgetProviderInfo
+    ) {
+        val configure: ComponentName? = info.configure
+        if (configure != null) {
+            try {
+                val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                    .setComponent(configure)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, REQ_CONFIGURE_WIDGET)
+                return
+            } catch (e: Exception) {
+                Prefs.recordError(this, "widgetConfigure", e)
+            }
+        }
+        finishWidget(id, info)
+    }
+
+    private fun finishWidget(id: Int, info: AppWidgetProviderInfo) {
+        addWidgetView(id, info)
+        val ids = Prefs.widgetIds(this).toMutableList()
+        if (!ids.contains(id)) ids.add(id)
+        Prefs.setWidgetIds(this, ids)
+        pendingWidgetId = -1
+        pendingWidgetInfo = null
+        updateHeader()
+        Toast.makeText(this, "Widget added. Long-press it to remove.",
+            Toast.LENGTH_SHORT).show()
+    }
+
+    private fun cancelPendingWidget() {
+        if (pendingWidgetId > 0) {
+            try { widgetHost.deleteAppWidgetId(pendingWidgetId) }
+            catch (ignored: Exception) {}
+        }
+        pendingWidgetId = -1
+        pendingWidgetInfo = null
+    }
+
+    @Deprecated("Widget bind/configure results")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val id = pendingWidgetId
+        val info = pendingWidgetInfo
+        if (id <= 0 || info == null) return
+        when (requestCode) {
+            REQ_BIND_WIDGET -> {
+                if (resultCode == Activity.RESULT_OK) {
+                    configureOrFinishWidget(id, info)
+                } else {
+                    cancelPendingWidget()
+                    Toast.makeText(this, "Widget permission not granted",
+                        Toast.LENGTH_SHORT).show()
+                }
+            }
+            REQ_CONFIGURE_WIDGET -> {
+                if (resultCode == Activity.RESULT_OK) {
+                    finishWidget(id, info)
+                } else {
+                    cancelPendingWidget()
+                }
+            }
+        }
+    }
+
+    private inner class HomeAdapter(
+        private val items: List<HomeApp>
+    ) : BaseAdapter() {
+        override fun getCount(): Int = items.size
+        override fun getItem(position: Int): HomeApp = items[position]
         override fun getItemId(position: Int): Long = position.toLong()
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val cell = (convertView as? LinearLayout) ?: LinearLayout(this@HomeLauncherActivity).apply {
+        override fun getView(
+            position: Int,
+            convertView: View?,
+            parent: ViewGroup
+        ): View {
+            val cell = (convertView as? LinearLayout) ?: LinearLayout(
+                this@HomeLauncherActivity
+            ).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(8, 18, 8, 14)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = 36f
-                    setColor(Color.argb(40, 255, 255, 255))
-                    setStroke(1, Color.argb(64, 255, 255, 255))
-                }
+                setPadding(dp(6), dp(12), dp(6), dp(10))
+                background = glass(18, 36)
                 addView(ImageView(this@HomeLauncherActivity).apply {
-                    layoutParams = LinearLayout.LayoutParams(140, 140)
+                    layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
                 })
                 addView(TextView(this@HomeLauncherActivity).apply {
                     gravity = Gravity.CENTER
-                    textSize = 13f
+                    textSize = 12f
                     setTextColor(Color.WHITE)
                     maxLines = 2
+                    setPadding(0, dp(5), 0, 0)
                 })
             }
-            val app = apps[position]
+            val app = items[position]
             val icon = cell.getChildAt(0) as ImageView
             val label = cell.getChildAt(1) as TextView
             if (app.icon != null) icon.setImageDrawable(app.icon)
@@ -441,5 +931,11 @@ class HomeLauncherActivity : AppCompatActivity() {
             label.text = app.label
             return cell
         }
+    }
+
+    companion object {
+        private const val WIDGET_HOST_ID = 1024
+        private const val REQ_BIND_WIDGET = 4201
+        private const val REQ_CONFIGURE_WIDGET = 4202
     }
 }

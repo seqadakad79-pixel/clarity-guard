@@ -806,6 +806,20 @@ object Prefs {
     fun setLauncherFavorites(ctx: Context, set: Set<String>) =
         prefs(ctx).edit().putStringSet("launcher_favorites", HashSet(set)).commit()
 
+    // ---- Launcher widgets + wallpaper (v1.3.5) ----
+    fun widgetIds(ctx: Context): List<Int> =
+        (prefs(ctx).getString("launcher_widget_ids", "") ?: "")
+            .split(",").mapNotNull { it.trim().toIntOrNull() }
+    fun setWidgetIds(ctx: Context, ids: List<Int>) {
+        prefs(ctx).edit()
+            .putString("launcher_widget_ids", ids.joinToString(","))
+            .commit()
+    }
+    fun wallpaperStyle(ctx: Context): Int =
+        prefs(ctx).getInt("launcher_wallpaper", 0)
+    fun setWallpaperStyle(ctx: Context, v: Int) =
+        prefs(ctx).edit().putInt("launcher_wallpaper", v).apply()
+
     fun dangerAllowSms(ctx: Context): Boolean =
         prefs(ctx).getBoolean("danger_allow_sms", true)
     fun setDangerAllowSms(ctx: Context, v: Boolean) =
