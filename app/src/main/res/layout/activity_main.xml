@@ -633,6 +633,16 @@
                     android:layout_height="wrap_content"
                     android:text="Focus চলাকালে launcher থেকে icon লুকিয়ে থাকবে, Settings-এ এই app-এর পেজও খোলা যাবে না। Focus শেষ হলেই icon নিজে ফিরে আসবে।" />
 
+                <Switch android:id="@+id/switchDeviceOwnerHide" style="@style/GuardSwitch"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Device Owner true-hide (ঝুঁকিপূর্ণ)" />
+
+                <TextView style="@style/GuardHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="শুধু Device Owner হলে কাজ করবে: Settings তালিকা থেকেও hide হবে। কিন্তু hide থাকা অবস্থায় restore alarm নাও চলতে পারে — শুধু test ফোনে চালু করো। Device Owner setup-এ factory reset + provisioning (adb/QR) লাগে, এটা optional; root/custom ROM লাগবে না।" />
+
                 <Button android:id="@+id/btnFocus" style="@style/GuardPrimaryButton"
                     android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"

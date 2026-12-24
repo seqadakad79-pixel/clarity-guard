@@ -1,6 +1,7 @@
 package com.clarityguard.app
 
 import android.app.AlarmManager
+import android.app.admin.DevicePolicyManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -57,8 +58,10 @@ object Prefs {
     fun isProtectionEnabled(ctx: Context): Boolean =
         prefs(ctx).getBoolean("protection", true)
 
-    fun setProtectionEnabled(ctx: Context, v: Boolean) =
+    fun setProtectionEnabled(ctx: Context, v: Boolean) {
         prefs(ctx).edit().putBoolean("protection", v).apply()
+        applyDeviceOwnerState(ctx)
+    }
 
     fun blockedPackages(ctx: Context): MutableSet<String> =
         HashSet(prefs(ctx).getStringSet("blocked_packages", emptySet()) ?: emptySet())
@@ -166,6 +169,7 @@ object Prefs {
      * event, and opening the app by any route.
      */
     fun applyLauncherVisibility(ctx: Context) {
+        applyDeviceOwnerState(ctx)
         try {
             val hide = hideInFocus(ctx) && focusActive(ctx)
             val alias = ComponentName(ctx.packageName, ctx.packageName + ".LauncherAlias")
@@ -177,6 +181,45 @@ object Prefs {
             )
         } catch (e: Exception) {
             // Never let icon toggling crash the guard.
+        }
+    }
+
+    // ---- Device Owner (optional, official path; no root/custom ROM) ----
+    // Everything below is a no-op unless this app is the device owner, so
+    // normal installs are completely unaffected.
+    fun isDeviceOwner(ctx: Context): Boolean = try {
+        val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE)
+            as DevicePolicyManager
+        dpm.isDeviceOwnerApp(ctx.packageName)
+    } catch (e: Exception) {
+        false
+    }
+
+    // True-hide via setApplicationHidden is risky: while hidden, our own
+    // alarm/boot receivers may not run, so restore is not guaranteed.
+    // It is therefore behind an extra explicit toggle, default OFF.
+    fun deviceOwnerTrueHide(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("do_true_hide", false)
+    fun setDeviceOwnerTrueHide(ctx: Context, v: Boolean) {
+        prefs(ctx).edit().putBoolean("do_true_hide", v).apply()
+        applyDeviceOwnerState(ctx)
+    }
+
+    fun applyDeviceOwnerState(ctx: Context) {
+        try {
+            if (!isDeviceOwner(ctx)) return
+            val dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE)
+                as DevicePolicyManager
+            val admin = ComponentName(ctx, DeviceAdminReceiver::class.java)
+            // Uninstall blocked while protection is on.
+            dpm.setUninstallBlocked(admin, ctx.packageName, isProtectionEnabled(ctx))
+            // True hide (including Settings list) only with the extra toggle.
+            val hide = deviceOwnerTrueHide(ctx) && hideInFocus(ctx) && focusActive(ctx)
+            dpm.setApplicationHidden(admin, ctx.packageName, hide)
+            // DISALLOW_SAFE_BOOT / DISALLOW_FACTORY_RESET intentionally not
+            // used: if the app died with them set, the user could be trapped.
+        } catch (e: Exception) {
+            // Never let device-owner calls crash the guard.
         }
     }
 

@@ -237,6 +237,28 @@ class MainActivity : AppCompatActivity() {
                 Prefs.setHideInFocus(this, checked)
             }
         }
+        val switchDoHide = findViewById<Switch>(R.id.switchDeviceOwnerHide)
+        switchDoHide.isChecked = Prefs.deviceOwnerTrueHide(this)
+        switchDoHide.setOnCheckedChangeListener { _, checked ->
+            if (suppressListeners) return@setOnCheckedChangeListener
+            if (checked && !Prefs.isDeviceOwner(this)) {
+                suppressListeners = true
+                switchDoHide.isChecked = false
+                suppressListeners = false
+                toast("এই ফোনে Clarity Guard Device Owner নয়")
+            } else if (checked && (!Prefs.hasPin(this) ||
+                    !Prefs.verifyPin(
+                        this, findViewById<EditText>(R.id.etPin).text.toString()
+                    ))
+            ) {
+                suppressListeners = true
+                switchDoHide.isChecked = false
+                suppressListeners = false
+                toast("চালু করতে আগে PIN সেট করে নিচে PIN লিখো")
+            } else {
+                Prefs.setDeviceOwnerTrueHide(this, checked)
+            }
+        }
         val etFocus = findViewById<EditText>(R.id.etFocusMinutes)
         findViewById<Button>(R.id.btnFocus).setOnClickListener {
             val minutes = etFocus.text.toString().toLongOrNull() ?: 0L
@@ -513,6 +535,10 @@ class MainActivity : AppCompatActivity() {
             )
             appendLine("Usage Access: " + mark(UsageStatsHelper.hasUsageAccess(this@MainActivity)))
             appendLine("Protection: " + mark(protection))
+            appendLine(
+                "Device Owner: " +
+                    if (Prefs.isDeviceOwner(this@MainActivity)) "ON" else "OFF (optional)"
+            )
             if (Prefs.focusActive(this@MainActivity)) {
                 appendLine("Focus Lock: $focusLeft মিনিট বাকি")
             }
