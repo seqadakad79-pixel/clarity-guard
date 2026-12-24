@@ -37,3 +37,14 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.core:core-ktx:1.13.1")
 }
+
+// Surface Kotlin compile errors as GitHub Actions annotations.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    val listener = org.gradle.api.logging.StandardOutputListener { msg ->
+        msg.toString().lines()
+            .filter { it.startsWith("e:") || it.contains("error:") }
+            .forEach { println("::error::KOTLIN " + it.take(850)) }
+    }
+    logging.addStandardOutputListener(listener)
+    logging.addStandardErrorListener(listener)
+}

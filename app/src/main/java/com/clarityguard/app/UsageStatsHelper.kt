@@ -9,10 +9,10 @@ import java.util.Calendar
 /** Reads today's per-app foreground time via UsageStatsManager. */
 object UsageStatsHelper {
 
+    @Suppress("DEPRECATION")
     fun hasUsageAccess(ctx: Context): Boolean {
         val appOps = ctx.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         val mode = try {
-            @Suppress("DEPRECATION")
             appOps.checkOpNoThrow(
                 AppOpsManager.OPSTR_GET_USAGE_STATS,
                 Process.myUid(),
