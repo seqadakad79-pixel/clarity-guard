@@ -165,7 +165,13 @@ object Updater {
                         Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or
                     PendingIntent.FLAG_IMMUTABLE)
-            val n = android.app.Notification.Builder(ctx, "updates")
+            val builder = if (Build.VERSION.SDK_INT >= 26) {
+                android.app.Notification.Builder(ctx, "updates")
+            } else {
+                @Suppress("DEPRECATION")
+                android.app.Notification.Builder(ctx)
+            }
+            val n = builder
                 .setSmallIcon(R.drawable.ic_shield)
                 .setContentTitle("Danger Guard update available")
                 .setContentText(
