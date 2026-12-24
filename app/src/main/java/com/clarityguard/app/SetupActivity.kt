@@ -366,6 +366,7 @@ class MainActivity : Activity() {
         return "Diagnostics: $danger, Accessibility $acc" +
             (if (last.isEmpty()) "" else ", last blocked: $last") +
             ", escape attempts blocked: " + Prefs.escapeCount(this) +
+            ", power menu blocked: " + Prefs.powerBlockedCount(this) +
             (if (Prefs.lastError(this).isEmpty()) ""
              else "\nLast error: " + Prefs.lastError(this)) +
             (if (Prefs.trail(this).isEmpty()) ""
@@ -702,6 +703,15 @@ class WarningActivity : Activity() {
                 return
             }
             tvCount.text = secondsLeft.toString()
+            // Smart digit animation: pop + fade each second.
+            tvCount.animate().cancel()
+            tvCount.scaleX = 1.25f; tvCount.scaleY = 1.25f
+            tvCount.alpha = 0.4f
+            tvCount.animate().scaleX(1f).scaleY(1f).alpha(1f)
+                .setDuration(380L)
+                .setInterpolator(
+                    android.view.animation.DecelerateInterpolator()
+                ).start()
             secondsLeft--
             handler.postDelayed(this, 1_000L)
         }

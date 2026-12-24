@@ -193,6 +193,15 @@ object Prefs {
         prefs(ctx).getString("diag_last_blocked", "") ?: ""
     fun escapeCount(ctx: Context): Int =
         prefs(ctx).getInt("diag_escape_count", 0)
+    fun recordPowerBlocked(ctx: Context) {
+        val p = prefs(ctx)
+        p.edit().putInt(
+            "diag_power_blocked",
+            p.getInt("diag_power_blocked", 0) + 1
+        ).apply()
+    }
+    fun powerBlockedCount(ctx: Context): Int =
+        prefs(ctx).getInt("diag_power_blocked", 0)
     fun recordError(ctx: Context, where: String, e: Exception) {
         try {
             prefs(ctx).edit()

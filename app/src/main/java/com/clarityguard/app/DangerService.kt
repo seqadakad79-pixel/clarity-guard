@@ -13,9 +13,11 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 
 /**
@@ -64,6 +66,8 @@ class DangerService : AccessibilityService() {
     private var essentialsCacheAt = 0L
     private var launcherCache: Set<String>? = null
     private var screenReceiver: BroadcastReceiver? = null
+    private var lastPowerBlockAt = 0L
+    private var powerKeyCounted = false
 
     // 300ms watchdog during Danger; idle heartbeat otherwise.
     private val watchdog = object : Runnable {
@@ -119,6 +123,39 @@ class DangerService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    /**
+     * Power key filtering (v2.4, Sakib: block power off button).
+     * Short press passes untouched (screen on/off works normally);
+     * only long-press repeats during Danger are consumed. The
+     * system may still show the power menu - evaluate() dismisses
+     * it. Danger OFF: completely passive, nothing consumed.
+     * Honest limit: hardware forced restart (power+volume hold)
+     * cannot be blocked by a normal app; Danger resumes on boot.
+     */
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        try {
+            if (!Prefs.dangerActive(this)) return false
+            if (event.keyCode != KeyEvent.KEYCODE_POWER) return false
+            if (event.action == KeyEvent.ACTION_UP) {
+                powerKeyCounted = false
+                return false
+            }
+            val longPress = event.repeatCount > 0 ||
+                (event.eventTime - event.downTime > 400L)
+            if (event.action == KeyEvent.ACTION_DOWN && longPress) {
+                if (!powerKeyCounted) {
+                    powerKeyCounted = true
+                    Prefs.recordPowerBlocked(this)
+                    trail("power-key", "power-blocked")
+                }
+                return true
+            }
+        } catch (e: Exception) {
+            Prefs.recordError(this, "onKeyEvent", e)
+        }
+        return false
+    }
 
     override fun onDestroy() {
         running = false
@@ -254,9 +291,13 @@ class DangerService : AccessibilityService() {
             return
         }
         // Power menu during Danger: dismiss, back to Danger.
-        if (isPowerWindow(pkg, cls)) {
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            launchDanger("power-menu", pkg)
+        // Class markers OR visible Power off/Restart/Emergency
+        // text (ColorOS dialog classes vary by build).
+        if (isPowerWindow(pkg, cls) ||
+            ((isSystemUi(pkg) || pkg == "android" ||
+                pkg.contains("power")) && powerTextVisible())
+        ) {
+            blockPowerMenu(pkg)
             return
         }
         // Shade / quick settings ALLOWED (v2.3, Sakib): he uses the
@@ -607,8 +648,55 @@ class DangerService : AccessibilityService() {
         ) return false
         return listOf(
             "globalactions", "powerdialog", "powermenu",
-            "shutdown", "restartdialog", "poweroff"
+            "shutdown", "restartdialog", "poweroff",
+            "emergencydialog", "poweroffdialog", "shutdownactivity"
         ).any { cls.contains(it) }
+    }
+
+    /** Dismiss power menu once per 1.5s (watchdog re-checks). */
+    private fun blockPowerMenu(pkg: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastPowerBlockAt < 1_500L) return
+        lastPowerBlockAt = now
+        Prefs.recordPowerBlocked(this)
+        trail(pkg, "power-blocked")
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        launchDanger("power-menu", pkg)
+    }
+
+    /**
+     * True when the active window shows at least two of
+     * Power off / Restart / Emergency (the ColorOS power menu).
+     * Two markers required so a notification mentioning one word
+     * in the shade never false-blocks.
+     */
+    private fun powerTextVisible(): Boolean {
+        return try {
+            val root = rootInActiveWindow ?: return false
+            val texts = StringBuilder()
+            var budget = 160
+            fun walk(node: AccessibilityNodeInfo?) {
+                if (node == null || budget-- <= 0) return
+                node.text?.let { texts.append(it).append(' ') }
+                node.contentDescription?.let {
+                    texts.append(it).append(' ')
+                }
+                for (i in 0 until node.childCount) {
+                    walk(node.getChild(i))
+                }
+            }
+            walk(root)
+            val t = texts.toString().lowercase()
+            var hits = 0
+            if (t.contains("power off") || t.contains("poweroff") ||
+                t.contains("switch off") || t.contains("shut down")
+            ) hits++
+            if (t.contains("restart") || t.contains("reboot")) hits++
+            if (t.contains("emergency")) hits++
+            hits >= 2
+        } catch (e: Exception) {
+            false
+        }
     }
 
 }

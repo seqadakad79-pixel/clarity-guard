@@ -48,6 +48,8 @@ class DangerHomeActivity : Activity() {
     private var currentPage = 0
     private var wasActive = false
     private var lastLaunchAt = 0L
+    private var lastRemainingText = ""
+    private var ringAnimator: android.animation.ValueAnimator? = null
     private var detector: GestureDetector? = null
     private var widgetHost: AppWidgetHost? = null
     private var widgetArea: LinearLayout? = null
@@ -184,7 +186,12 @@ class DangerHomeActivity : Activity() {
         page1.addView(ring)
         page1.addView(tvRemaining)
         page1.addView(notifBox())
-        page1.addView(ScrollView(this).apply {
+        // Allowed apps centered vertically in the remaining
+        // space (v2.4, Sakib): clock top, apps middle, slogan
+        // bottom. Page 1 holds at most 8 apps (2 rows), fits.
+        page1.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             )
@@ -457,12 +464,42 @@ class DangerHomeActivity : Activity() {
             tvClock.text = Util.clockDigital() + " " + Util.amPm()
             tvDate.text = Util.dateLine() + " - Dhaka"
             tvBattery.text = Util.batteryText(this)
-            tvRemaining.text = "Ends in " +
-                formatRemaining(remaining)
+            // Smart animated countdown (v2.4): digit slide/fade on
+            // each second change, smooth 900ms ring/bar motion,
+            // subtle pulse in the last minute. 1s tick only.
+            val remText = "Ends in " + formatRemaining(remaining)
+            if (remText != lastRemainingText) {
+                lastRemainingText = remText
+                tvRemaining.text = remText
+                tvRemaining.animate().cancel()
+                tvRemaining.translationY = 14f
+                tvRemaining.alpha = 0.35f
+                val pulse = remaining <= 60_000L
+                if (pulse) {
+                    tvRemaining.scaleX = 1.07f
+                    tvRemaining.scaleY = 1.07f
+                }
+                tvRemaining.animate().translationY(0f).alpha(1f)
+                    .scaleX(1f).scaleY(1f)
+                    .setDuration(340L).start()
+            }
             val total = Prefs.dangerTotalMs(this)
-            ring.progress = if (total > 0) {
+            val target = if (total > 0) {
                 ((remaining * 1000L) / total).toInt().coerceIn(0, 1000)
             } else 1000
+            if (ring.progress != target) {
+                ringAnimator?.cancel()
+                ringAnimator = android.animation.ValueAnimator
+                    .ofInt(ring.progress, target).apply {
+                        duration = 900L
+                        interpolator =
+                            android.view.animation.DecelerateInterpolator()
+                        addUpdateListener {
+                            ring.progress = it.animatedValue as Int
+                        }
+                        start()
+                    }
+            }
             return true
         }
         if (wasActive) {
