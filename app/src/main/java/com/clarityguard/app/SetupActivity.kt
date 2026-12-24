@@ -24,7 +24,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
+import android.app.Activity
 
 /**
  * Setup screen (v2.0, Danger-only): permission checklist, allowed
@@ -32,7 +32,7 @@ import androidx.appcompat.app.AppCompatActivity
  * ColorOS-like cards. While Danger runs this screen never opens -
  * it redirects to the Danger home (total lockdown).
  */
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
 
     private lateinit var root: LinearLayout
     private var durationMinutes = 60L
@@ -503,7 +503,7 @@ class MainActivity : AppCompatActivity() {
 }
 
 /** Allowed-apps picker: device apps, real icons, search, checkboxes. */
-class PickerActivity : AppCompatActivity() {
+class PickerActivity : Activity() {
 
     private lateinit var listBox: LinearLayout
     private var apps: List<Util.AppInfo> = emptyList()
@@ -685,7 +685,7 @@ class HomeActivity : Activity() {
  * 10-second countdown after Start is confirmed. Cancel stops it;
  * vibration at 3-2-1; Danger engages only when countdown ends.
  */
-class WarningActivity : AppCompatActivity() {
+class WarningActivity : Activity() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var secondsLeft = 10
     private var minutes = 60L

@@ -16,7 +16,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 
 /**
@@ -38,10 +37,12 @@ import android.widget.TextView
  *     is still foreground (launch dropped by background limits),
  *     cover it with a touch-consuming overlay and relaunch again,
  *     until our screen / an allowed app is confirmed foreground.
- *  4. Shade collapses on open; Settings is fully blocked; the only
- *     exempt window is the system Internet/Wi-Fi panel opened from
- *     our own toggle (panel grace), where the data switch is
- *     auto-clicked once (data intent) and Back returns to Danger.
+ *  4. Shade/quick settings may open (v2.3: Sakib uses its own
+ *     Wi-Fi/Light/Data tiles; in-app toggles removed), but Settings
+ *     opened from the shade is hard-blocked back to Danger, and the
+ *     power menu stays blocked. No floating return button (v2.3):
+ *     Back out of an allowed app to launcher/previous app returns
+ *     to Danger via the hard-block below.
  *  5. Background sweep every 30s kills non-allowed user apps.
  * Honest limit: a normal app cannot remove Back/Recents/Home from
  * the nav bar; interception pulls the user back to Danger, so with
@@ -58,8 +59,6 @@ class DangerService : AccessibilityService() {
     private var pendingRelaunch: Runnable? = null
     private var verifyRunnable: Runnable? = null
     private var overlay: View? = null
-    private var returnBtn: View? = null
-    private var returnParams: WindowManager.LayoutParams? = null
     private var lastKillAt = 0L
     private var essentialsCache: Set<String> = emptySet()
     private var essentialsCacheAt = 0L
@@ -77,7 +76,6 @@ class DangerService : AccessibilityService() {
                     killBackgroundSweep()
                     val root = rootInActiveWindow
                     val pkg = root?.packageName?.toString() ?: ""
-                    if (pkg == packageName) removeReturnButton()
                     if (pkg == packageName ||
                         Prefs.launchGracePkg(this@DangerService)
                             .isNotEmpty()) removeOverlay()
@@ -89,7 +87,6 @@ class DangerService : AccessibilityService() {
                     // allowed-app tasks cleared, overlays gone, main
                     // system untouched (no settings were changed).
                     removeOverlay()
-                    removeReturnButton()
                     Prefs.clearStale(this@DangerService)
                     clearAllowedTasks()
                 }
@@ -132,7 +129,6 @@ class DangerService : AccessibilityService() {
         screenReceiver = null
         handler.removeCallbacks(watchdog)
         removeOverlay()
-        removeReturnButton()
         super.onDestroy()
     }
 
@@ -142,23 +138,12 @@ class DangerService : AccessibilityService() {
             val pkg = event.packageName?.toString() ?: return
             if (pkg == packageName) {
                 removeOverlay()
-                removeReturnButton()
                 return
             }
             if (!Prefs.dangerActive(this)) return
             val type = event.eventType
             if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-                // v2.2 root cause: content-change events from SystemUI
-                // (status-bar/notification classes like "expandable")
-                // were treated as shade-open and fired GLOBAL_ACTION_BACK
-                // over the allowed app, bouncing MX Player to Danger.
-                // Content changes NEVER block now; only retry the
-                // data-panel auto-click.
-                if (Prefs.panelGraceActive(this) &&
-                    Prefs.dataIntentActive(this) &&
-                    isPanelWindow(pkg,
-                        (event.className?.toString() ?: "").lowercase())
-                ) autoClickDataSwitch()
+                // Content changes NEVER block (v2.2 bounce root cause).
                 return
             }
             if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
@@ -186,7 +171,6 @@ class DangerService : AccessibilityService() {
                             launchDanger("wake", "")
                         Intent.ACTION_SCREEN_OFF -> {
                             removeOverlay()
-                            removeReturnButton()
                         }
                     }
                 } catch (e: Exception) {
@@ -257,11 +241,6 @@ class DangerService : AccessibilityService() {
         if (!Prefs.dangerActive(this) || pkg == packageName) return
         val cls = className.lowercase()
 
-        // Exempt: system panel opened from our toggle (Data/Wi-Fi).
-        if (Prefs.panelGraceActive(this) && isPanelWindow(pkg, cls)) {
-            if (Prefs.dataIntentActive(this)) autoClickDataSwitch()
-            return
-        }
         // Calls ALWAYS come through (Sakib): incoming-call UI,
         // telecom, dialer, heads-up notifications are never blocked,
         // never BACKed, never relaunched over. Answer/reject works;
@@ -270,7 +249,6 @@ class DangerService : AccessibilityService() {
             cls.contains("heads_up")
         ) {
             removeOverlay()
-            removeReturnButton()
             cancelPendingRelaunch()
             trail(pkg, "call/notification")
             return
@@ -281,9 +259,16 @@ class DangerService : AccessibilityService() {
             launchDanger("power-menu", pkg)
             return
         }
-        // Shade / quick settings: collapse immediately.
+        // Shade / quick settings ALLOWED (v2.3, Sakib): he uses the
+        // shade's own Wi-Fi/Light/Data tiles, so in-app toggles were
+        // removed. Guard: tapping Settings gear / long-press tile /
+        // a notification that opens Settings or a non-allowed app
+        // hits the hard-block below and returns to Danger. Power
+        // menu above stays blocked.
         if (isShadeWindow(pkg, cls)) {
-            performGlobalAction(GLOBAL_ACTION_BACK)
+            removeOverlay()
+            cancelPendingRelaunch()
+            trail(pkg, "shade")
             return
         }
         // Transient windows NEVER block and NEVER get BACK: system
@@ -310,7 +295,6 @@ class DangerService : AccessibilityService() {
             // (v2.2 bounce root cause).
             removeOverlay()
             cancelPendingRelaunch()
-            showReturnButton()
             trail(pkg, "allowed")
             return
         }
@@ -330,7 +314,6 @@ class DangerService : AccessibilityService() {
 
         // Everything else: launcher (Home), recents, settings,
         // systemui windows, any non-allowed app -> Danger screen.
-        removeReturnButton()
         trail(pkg, "blocked")
         Prefs.recordBlocked(this, pkg)
         launchDanger("blocked", pkg)
@@ -386,7 +369,6 @@ class DangerService : AccessibilityService() {
         // No relaunch, no overlay, no BACK from any path.
         if (!Prefs.dangerActive(this)) {
             removeOverlay()
-            removeReturnButton()
             return
         }
         val now = System.currentTimeMillis()
@@ -432,7 +414,7 @@ class DangerService : AccessibilityService() {
                     (essentials().contains(fg) && !isLauncher(fg) &&
                         !isSettings(fg) && !isRecents(fg, cls) &&
                         !isShadeWindow(fg, cls)) ||
-                    (Prefs.panelGraceActive(this) && isPanelWindow(fg, cls)) ||
+                    isShadeWindow(fg, cls) ||
                     (isSystemUi(fg) && (cls.contains("statusbar") ||
                         cls.contains("navigationbar") ||
                         cls.contains("keyguard")))
@@ -450,119 +432,6 @@ class DangerService : AccessibilityService() {
         }
         verifyRunnable = r
         handler.postDelayed(r, 500L)
-    }
-
-    // ---- floating Danger return button (session containment) ----
-    // While an allowed app runs "inside" Danger, a small draggable
-    // edge handle floats over it. Tap = back to DangerHome. It only
-    // consumes touches on its own 56dp circle. Honest limit: a
-    // normal app cannot virtualize/containerize other apps or make
-    // a separate Android user (that needs Device Owner / work
-    // profile provisioning); this is session containment - Home,
-    // Recents and Back-to-launcher all return to DangerHome, and
-    // allowed tasks are cleared when Danger ends. No main-system
-    // settings or launcher defaults are changed.
-    private fun showReturnButton() {
-        if (returnBtn != null) return
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            return
-        }
-        try {
-            val size = Util.dp(this, 56)
-            val btn = android.widget.ImageView(this).apply {
-                setImageResource(R.drawable.ic_shield)
-                setPadding(Util.dp(this@DangerService, 12),
-                    Util.dp(this@DangerService, 12),
-                    Util.dp(this@DangerService, 12),
-                    Util.dp(this@DangerService, 12))
-                alpha = 0.88f
-                background = android.graphics.drawable.GradientDrawable()
-                    .apply {
-                        shape = android.graphics.drawable
-                            .GradientDrawable.OVAL
-                        setColor(Color.parseColor("#1C1C1E"))
-                        setStroke(2, Color.parseColor("#FF453A"))
-                    }
-                contentDescription = "Back to Danger"
-            }
-            val type = if (Build.VERSION.SDK_INT >= 26) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
-            }
-            val params = WindowManager.LayoutParams(
-                size, size, type,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-                PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.START
-                x = resources.displayMetrics.widthPixels - size
-                y = resources.displayMetrics.heightPixels / 3
-            }
-            var downX = 0f; var downY = 0f
-            var startX = 0; var startY = 0; var moved = false
-            btn.setOnTouchListener { v, ev ->
-                when (ev.action) {
-                    android.view.MotionEvent.ACTION_DOWN -> {
-                        downX = ev.rawX; downY = ev.rawY
-                        startX = params.x; startY = params.y
-                        moved = false; true
-                    }
-                    android.view.MotionEvent.ACTION_MOVE -> {
-                        val dx = ev.rawX - downX
-                        val dy = ev.rawY - downY
-                        if (kotlin.math.abs(dx) > 12 ||
-                            kotlin.math.abs(dy) > 12) moved = true
-                        if (moved) {
-                            params.x = (startX + dx).toInt()
-                            params.y = (startY + dy).toInt()
-                            try {
-                                (getSystemService(WINDOW_SERVICE)
-                                    as WindowManager)
-                                    .updateViewLayout(v, params)
-                            } catch (e: Exception) {}
-                        }
-                        true
-                    }
-                    android.view.MotionEvent.ACTION_UP -> {
-                        if (!moved) {
-                            removeReturnButton()
-                            launchDanger("return-button", "")
-                        } else {
-                            // Snap to nearest edge.
-                            val w = resources.displayMetrics.widthPixels
-                            params.x = if (params.x + size / 2 < w / 2)
-                                0 else w - size
-                            try {
-                                (getSystemService(WINDOW_SERVICE)
-                                    as WindowManager)
-                                    .updateViewLayout(v, params)
-                            } catch (e: Exception) {}
-                        }
-                        true
-                    }
-                    else -> true
-                }
-            }
-            (getSystemService(WINDOW_SERVICE) as WindowManager)
-                .addView(btn, params)
-            returnBtn = btn
-            returnParams = params
-        } catch (e: Exception) {
-            Prefs.recordError(this, "returnButton", e)
-        }
-    }
-
-    private fun removeReturnButton() {
-        val view = returnBtn ?: return
-        returnBtn = null
-        returnParams = null
-        try {
-            (getSystemService(WINDOW_SERVICE) as WindowManager)
-                .removeView(view)
-        } catch (e: Exception) {
-        }
     }
 
     private fun clearAllowedTasks() {
@@ -657,54 +526,6 @@ class DangerService : AccessibilityService() {
         }.start()
     }
 
-    // ---- one-tap mobile data: click the panel switch once ----
-    private fun autoClickDataSwitch() {
-        if (!Prefs.dangerActive(this)) return
-        try {
-            val root = rootInActiveWindow ?: return
-            val target = findDataNode(root, 0) ?: return
-            var node: AccessibilityNodeInfo? = target
-            var hops = 0
-            while (node != null && hops < 6) {
-                if (node.isClickable &&
-                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                ) {
-                    Prefs.clearDataIntent(this)
-                    handler.postDelayed({
-                        // Back returns to the Danger screen (the panel
-                        // was opened from there). If anything else is
-                        // foreground, the watchdog relaunches Danger.
-                        performGlobalAction(GLOBAL_ACTION_BACK)
-                    }, 700L)
-                    return
-                }
-                node = node.parent
-                hops++
-            }
-        } catch (e: Exception) {
-            Prefs.recordError(this, "dataAutoClick", e)
-        }
-    }
-
-    private fun findDataNode(
-        node: AccessibilityNodeInfo?, depth: Int
-    ): AccessibilityNodeInfo? {
-        if (node == null || depth > 10) return null
-        val label = ((node.text?.toString() ?: "") + " " +
-            (node.contentDescription?.toString() ?: "")).lowercase()
-        val isData = label.contains("mobile data") ||
-            label.contains("cellular data") || label.trim() == "data" ||
-            label.contains("মোবাইল ডাটা") || label.contains("মোবাইল ডেটা")
-        if (isData && (node.isClickable || node.isCheckable ||
-                node.parent?.isClickable == true)
-        ) return node
-        for (i in 0 until minOf(node.childCount, 60)) {
-            val hit = findDataNode(node.getChild(i), depth + 1)
-            if (hit != null) return hit
-        }
-        return null
-    }
-
     // ---- window classification ----
     private fun essentials(): Set<String> {
         val now = System.currentTimeMillis()
@@ -790,13 +611,4 @@ class DangerService : AccessibilityService() {
         ).any { cls.contains(it) }
     }
 
-    private fun isPanelWindow(pkg: String, cls: String): Boolean {
-        // Caller requires panel grace (user tapped our toggle), so a
-        // panel-looking Settings page cannot slip through on its own.
-        if (!isSettings(pkg) && !isSystemUi(pkg)) return false
-        return listOf(
-            "panel", "internet", "connectivity", "wifi", "volume",
-            "nfc", "output", "network"
-        ).any { cls.contains(it) }
-    }
 }

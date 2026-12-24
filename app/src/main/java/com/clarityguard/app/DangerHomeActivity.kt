@@ -21,18 +21,19 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
+import android.app.Activity
 import java.util.Locale
 
 /**
  * Danger Home (v2.0): ColorOS Super Power style, 2 swipe pages.
- * Page 1: Dhaka clock/date, battery %, remaining time, allowed apps,
- * toggle row (Data/Wi-Fi/Bluetooth/Light) visible without swiping.
- * Page 2: full toggle tiles + brightness + remaining allowed apps.
+ * Page 1: small digital Dhaka clock/date, battery %, remaining,
+ * allowed apps, Stay Focus Your Goal. No toggle tiles (v2.3: the
+ * shade's own tiles are used). Page 2: widgets, Lock screen, more
+ * allowed apps.
  * No exit: Back is consumed, rapid taps are debounced, empty-area
  * taps do nothing, and the screen closes only when the timer ends.
  */
-class DangerHomeActivity : AppCompatActivity() {
+class DangerHomeActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var page1: LinearLayout
@@ -43,7 +44,6 @@ class DangerHomeActivity : AppCompatActivity() {
     private lateinit var tvDate: TextView
     private lateinit var tvBattery: TextView
     private lateinit var tvRemaining: TextView
-    private lateinit var tvMeta: TextView
     private lateinit var ring: ProgressBar
     private var currentPage = 0
     private var wasActive = false
@@ -160,13 +160,13 @@ class DangerHomeActivity : AppCompatActivity() {
         // Page 1
         page1 = column()
         // Digital design: monospace segment-style clock with seconds.
-        tvClock = text("", 56f, bold = true).apply {
+        tvClock = text("", 34f, bold = true).apply {
             typeface = android.graphics.Typeface.MONOSPACE
             letterSpacing = 0.04f
             includeFontPadding = false
         }
-        tvDate = text("", 15f, Color.parseColor("#AEAEB2"))
-        tvBattery = text("", 17f, Color.parseColor("#30D158"), bold = true)
+        tvDate = text("", 13f, Color.parseColor("#AEAEB2"))
+        tvBattery = text("", 14f, Color.parseColor("#30D158"), bold = true)
         ring = ProgressBar(
             this, null, android.R.attr.progressBarStyleHorizontal
         ).apply {
@@ -175,48 +175,27 @@ class DangerHomeActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT, 10
             ).apply { setMargins(60, 28, 60, 12) }
         }
-        tvRemaining = text("", 19f, bold = true).apply {
+        tvRemaining = text("", 16f, bold = true).apply {
             typeface = android.graphics.Typeface.MONOSPACE
         }
-        tvMeta = text("", 13f, Color.parseColor("#8E8E93"))
         page1.addView(tvClock)
         page1.addView(tvDate)
         page1.addView(tvBattery)
         page1.addView(ring)
         page1.addView(tvRemaining)
-        page1.addView(tvMeta)
         page1.addView(notifBox())
-        page1.addView(text("Allowed apps", 13f,
-            Color.parseColor("#8E8E93")).apply {
-            setPadding(0, 28, 0, 8)
-        })
         page1.addView(ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             )
             addView(appGrid(page = 0))
         })
-        // Toggle row visible on page 1 (no swipe hunting).
-        page1.addView(Toggles.build(this, compact = true))
-        page1.addView(text("Stay Focus Your Goal", 15f, bold = true)
+        page1.addView(text("Stay Focus Your Goal", 14f, bold = true)
             .apply { setPadding(0, 16, 0, 0) })
-        page1.addView(text(
-            "No exit until the timer ends.", 12f,
-            Color.parseColor("#636366")
-        ))
 
         // Page 2
         page2 = column()
-        page2.addView(text("Control Center", 22f, bold = true))
-        page2.addView(text("", 13f, Color.parseColor("#8E8E93"))
-            .apply { id = ID_PAGE2_META })
-        page2.addView(Toggles.build(this))
-        page2.addView(Toggles.brightness(this))
         page2.addView(lockScreenButton())
-        page2.addView(text("Widgets", 13f,
-            Color.parseColor("#8E8E93")).apply {
-            setPadding(0, 20, 0, 4)
-        })
         widgetArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -237,17 +216,12 @@ class DangerHomeActivity : AppCompatActivity() {
                 widgetHost?.let { Widgets.startPick(this@DangerHomeActivity, it) }
             }
         })
-        page2.addView(text("More allowed apps", 13f,
-            Color.parseColor("#8E8E93")).apply {
-            setPadding(0, 24, 0, 8)
-        })
         page2.addView(ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             )
             addView(appGrid(page = 1))
         })
-        page2.addView(text("Stay Focus Your Goal", 15f, bold = true))
 
         val pages = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -292,7 +266,7 @@ class DangerHomeActivity : AppCompatActivity() {
         box.removeAllViews()
         val notifs = Prefs.notifications(this)
         if (notifs.isEmpty()) return
-        box.addView(text("Notifications (${notifs.size})", 13f,
+        box.addView(text("(${notifs.size})", 12f,
             Color.parseColor("#8E8E93")).apply {
             setPadding(0, 20, 0, 4)
         })
@@ -483,14 +457,8 @@ class DangerHomeActivity : AppCompatActivity() {
             tvClock.text = Util.clockDigital() + " " + Util.amPm()
             tvDate.text = Util.dateLine() + " - Dhaka"
             tvBattery.text = Util.batteryText(this)
-            tvRemaining.text = "Danger Lock ends in " +
+            tvRemaining.text = "Ends in " +
                 formatRemaining(remaining)
-            tvMeta.text = Util.clock() + " Dhaka - Ends " +
-                Util.endsAtFull(Prefs.dangerEnd(this)) +
-                if (Util.isDefaultHome(this)) ""
-                else "\nTip: set Clarity Guard as Home app for a stronger lock."
-            findViewById<TextView>(ID_PAGE2_META)?.text =
-                Util.clock() + " Dhaka - " + Util.batteryText(this)
             val total = Prefs.dangerTotalMs(this)
             ring.progress = if (total > 0) {
                 ((remaining * 1000L) / total).toInt().coerceIn(0, 1000)
@@ -566,7 +534,6 @@ class DangerHomeActivity : AppCompatActivity() {
     companion object {
         private const val ID_GRID1 = 1001
         private const val ID_GRID2 = 1002
-        private const val ID_PAGE2_META = 1003
         private const val ID_NOTIF = 1004
     }
 }

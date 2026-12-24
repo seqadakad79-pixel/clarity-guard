@@ -171,26 +171,7 @@ object Prefs {
             .commit()
     }
 
-    // ---- Quick-toggle panel grace / data intent ----
-    // Set only by tapping our own Data/Wi-Fi tile. The system panel is
-    // exempt from blocking inside this window; nothing else is.
-    fun grantPanelGrace(ctx: Context) {
-        prefs(ctx).edit()
-            .putLong("panel_grace_until", System.currentTimeMillis() + 45_000L)
-            .commit()
-    }
-    fun panelGraceActive(ctx: Context): Boolean =
-        System.currentTimeMillis() < prefs(ctx).getLong("panel_grace_until", 0L)
-    fun grantDataIntent(ctx: Context) {
-        prefs(ctx).edit()
-            .putLong("data_toggle_until", System.currentTimeMillis() + 8_000L)
-            .commit()
-    }
-    fun dataIntentActive(ctx: Context): Boolean =
-        System.currentTimeMillis() < prefs(ctx).getLong("data_toggle_until", 0L)
-    fun clearDataIntent(ctx: Context) {
-        prefs(ctx).edit().putLong("data_toggle_until", 0L).commit()
-    }
+
 
     // ---- Diagnostics (minimal) ----
     fun recordHeartbeat(ctx: Context) {
