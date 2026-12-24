@@ -726,6 +726,30 @@
                         <Switch android:id="@+id/switchDangerAllowSms" style="@style/GuardSwitch"
                             android:layout_width="wrap_content" android:layout_height="wrap_content" />
                     </LinearLayout>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical" android:orientation="horizontal"
+                        android:paddingTop="12dp" android:paddingBottom="12dp">
+                        <ImageView android:layout_width="46dp" android:layout_height="46dp"
+                            android:background="@drawable/bg_circle_red" android:contentDescription=""
+                            android:padding="11dp" android:src="@drawable/ic_lock" />
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                            android:layout_marginLeft="12dp" android:layout_marginRight="8dp"
+                            android:layout_weight="1" android:orientation="vertical">
+                            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:text="Pin Danger screen (stronger)" android:textColor="@color/guard_text"
+                                android:textSize="16sp" android:textStyle="bold" />
+                            <TextView style="@style/GuardHint"
+                                android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Screen pinning disables Back, Recents and Home during Danger Lock. Android may show a pin prompt; unpin gesture still works." />
+                        </LinearLayout>
+                        <Switch android:id="@+id/switchDangerPinScreen" style="@style/GuardSwitch"
+                            android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                    </LinearLayout>
+                    <Button android:id="@+id/btnDangerNotifAccess" android:tag="soft" style="@style/GuardSoftButton"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Notification access (optional, hides blocked apps' notifications)" />
                     <TextView style="@style/GuardHint"
                         android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:layout_marginTop="2dp" android:lineSpacingMultiplier="1.35"

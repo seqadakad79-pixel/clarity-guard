@@ -46,7 +46,7 @@ object QuickToggles {
     private var torchCameraId: String? = null
 
     /** Builds the toggle row + brightness slider as one glass card. */
-    fun build(activity: Activity, flatTiles: Boolean = false): View {
+    fun build(activity: Activity, flatTiles: Boolean = false, compact: Boolean = false): View {
         val palette = ThemeColors.palette(activity)
         val density = activity.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
@@ -67,7 +67,7 @@ object QuickToggles {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        card.addView(TextView(activity).apply {
+        if (!compact) card.addView(TextView(activity).apply {
             text = "QUICK TOGGLES"
             textSize = 11f
             letterSpacing = 0.12f
@@ -100,12 +100,20 @@ object QuickToggles {
             }
         }
         Handler(Looper.getMainLooper()).postDelayed(refresher, 2_000L)
+        val btLabel = arrayOf<TextView?>(null)
+        val torchLabel = arrayOf<TextView?>(null)
         row.addView(toggleCell(activity, R.drawable.ic_bluetooth, "Bluetooth", flatTiles) {
             toggleBluetooth(activity)
-        })
-        row.addView(toggleCell(activity, R.drawable.ic_torch, "Torch", flatTiles) {
+            btLabel[0]?.text = "Bluetooth\n" +
+                if (bluetoothOn(activity)) "Off" else "On"
+        }.also { btLabel[0] = it.findViewWithTag<TextView>("toggleLabel") })
+        btLabel[0]?.text = "Bluetooth\n" +
+            if (bluetoothOn(activity)) "On" else "Off"
+        row.addView(toggleCell(activity, R.drawable.ic_torch, "Light", flatTiles) {
             toggleTorch(activity)
-        })
+            torchLabel[0]?.text = "Light\n" + if (torchOn) "On" else "Off"
+        }.also { torchLabel[0] = it.findViewWithTag<TextView>("toggleLabel") })
+        torchLabel[0]?.text = "Light\n" + if (torchOn) "On" else "Off"
         card.addView(row)
 
         // Brightness (this window only; no special permission needed).
@@ -148,7 +156,7 @@ object QuickToggles {
             textSize = 12f
             setTextColor(Color.WHITE)
         })
-        card.addView(brightRow)
+        if (!compact) card.addView(brightRow)
         return card
     }
 
@@ -318,6 +326,14 @@ object QuickToggles {
             "Internet panel is not available on this phone.",
             Toast.LENGTH_SHORT
         ).show()
+    }
+
+    fun bluetoothOn(activity: Activity): Boolean = try {
+        val manager = activity.getSystemService(Context.BLUETOOTH_SERVICE)
+            as? BluetoothManager
+        manager?.adapter?.isEnabled == true
+    } catch (e: Exception) {
+        false
     }
 
     private fun toggleBluetooth(activity: Activity) {

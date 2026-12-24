@@ -128,6 +128,8 @@ class GuardAccessibilityService : AccessibilityService() {
     private var lastForegroundPkg = ""
     private var lastForegroundCheckAt = 0L
     private var lastShadeCollapseAt = 0L
+    private var lastNavBlockAt = 0L
+    private var wasDangerActive = false
     private var watchdogRunning = false
 
     /**
@@ -142,6 +144,17 @@ class GuardAccessibilityService : AccessibilityService() {
         override fun run() {
             if (!watchdogRunning) return
             try {
+                // v1.3.7 Super Power model: while Danger runs, sweep
+                // background apps every 30s; when the timer ends,
+                // unsuspend (Device Owner) and release.
+                val dangerNow = Prefs.dangerLockActive(this)
+                if (dangerNow) {
+                    DangerEnforcer.killBackgroundApps(this)
+                } else if (wasDangerActive) {
+                    DangerEnforcer.applyOwnerDangerState(this)
+                    Prefs.recordNavEvent(this, "danger ended, released")
+                }
+                wasDangerActive = dangerNow
                 val root = rootInActiveWindow
                 val pkg = root?.packageName?.toString()
                 if (!pkg.isNullOrEmpty() && pkg != packageName) {
@@ -314,6 +327,20 @@ class GuardAccessibilityService : AccessibilityService() {
         //     run, like ultra super power saving mode. Active regardless
         //     of Protection/schedule until its timer ends or PIN exit.
         if (danger && (isWindowState || isContentChange || force)) {
+            // v1.3.7 navigation disable (Super Power model: navigation
+            // never leaves the mode). Recents/overview and any other
+            // launcher (Home press) are sent straight back to the
+            // Danger home. Previously the default launcher counted as
+            // a Danger "essential", so Home opened the full ColorOS
+            // home screen - that hole is closed here.
+            if (isRecentsWindow(pkg, cls)) {
+                blockNavigation("recents", pkg, cls)
+                return
+            }
+            if (isLauncher(pkg)) {
+                blockNavigation("home", pkg, cls)
+                return
+            }
             // Settings is fully blocked during Danger (the shade gear
             // route included). Only the Quick Toggles system panel is
             // exempt, handled at step 0 above; setup cannot happen
@@ -625,6 +652,50 @@ class GuardAccessibilityService : AccessibilityService() {
             if (hit != null) return hit
         }
         return null
+    }
+
+    /** Recents / overview / multitasking windows (ColorOS + AOSP). */
+    private fun isRecentsWindow(pkg: String, cls: String): Boolean {
+        val navPkg = pkg == "com.android.systemui" ||
+            pkg.endsWith(".systemui") || isLauncher(pkg) ||
+            pkg.contains("recents") || pkg.contains("overview")
+        if (!navPkg) return false
+        val markers = listOf(
+            "recents", "recentapps", "overview", "taskview", "tasksview",
+            "multitasking", "recenttask", "taskstack", "appoverview"
+        )
+        return markers.any { cls.contains(it) }
+    }
+
+    /**
+     * Send Recents/Home straight back to the Danger home (v1.3.7).
+     * HOME first (lands on Clarity home if set as default), then launch
+     * the Danger screen explicitly so it works even when ColorOS is
+     * still the default home app. Throttled against event storms.
+     */
+    private fun blockNavigation(kind: String, pkg: String, cls: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastNavBlockAt < 900L) return
+        lastNavBlockAt = now
+        val homeOk = performGlobalAction(GLOBAL_ACTION_HOME)
+        var launchOk = false
+        try {
+            val intent = Intent(this, DangerLockActivity::class.java)
+            intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            startActivity(intent)
+            launchOk = true
+        } catch (e: Exception) {
+            Prefs.recordError(this, "dangerNavLaunch", e)
+        }
+        Prefs.recordNavEvent(
+            this, kind + " blocked pkg=" + pkg + " class=" + cls.take(60) +
+                " home=" + homeOk + " launch=" + launchOk
+        )
+        Prefs.recordBlock(this, "danger-" + kind, pkg)
     }
 
     /** Notification shade / quick-settings expansion windows. */
@@ -1248,6 +1319,17 @@ class GuardAccessibilityService : AccessibilityService() {
         handler.postDelayed({
             pendingRechecks.remove(pkg)
             try {
+                // v1.3.7 Super Power model: while Danger runs, sweep
+                // background apps every 30s; when the timer ends,
+                // unsuspend (Device Owner) and release.
+                val dangerNow = Prefs.dangerLockActive(this)
+                if (dangerNow) {
+                    DangerEnforcer.killBackgroundApps(this)
+                } else if (wasDangerActive) {
+                    DangerEnforcer.applyOwnerDangerState(this)
+                    Prefs.recordNavEvent(this, "danger ended, released")
+                }
+                wasDangerActive = dangerNow
                 val root = rootInActiveWindow
                 if (root != null && root.packageName?.toString() == pkg) {
                     evaluate(
@@ -1301,10 +1383,9 @@ class GuardAccessibilityService : AccessibilityService() {
             val resolved = HashSet<String>()
             try {
                 val pm = packageManager
-                val home = Intent(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_HOME)
-                pm.resolveActivity(home, 0)?.activityInfo?.packageName
-                    ?.let { resolved.add(it) }
+                // NOTE v1.3.7: the default launcher is NOT essential.
+                // Home during Danger must land on the Danger home,
+                // never on the ColorOS home screen (handled above).
                 val dial = Intent(Intent.ACTION_DIAL)
                 pm.resolveActivity(dial, 0)?.activityInfo?.packageName
                     ?.let { resolved.add(it) }

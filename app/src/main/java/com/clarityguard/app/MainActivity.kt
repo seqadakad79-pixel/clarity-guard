@@ -539,6 +539,31 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val swPin = findViewById<Switch>(R.id.switchDangerPinScreen)
+        switchBindings.add(swPin to { Prefs.dangerPinScreen(this) })
+        swPin.setOnCheckedChangeListener { _, checked ->
+            if (suppressListeners) return@setOnCheckedChangeListener
+            if (Prefs.dangerLockActive(this)) {
+                setSwitch(swPin, !checked)
+                toast("Danger Lock is running. No changes and no exit until the timer ends.")
+            } else {
+                Prefs.setDangerPinScreen(this, checked)
+                refresh()
+            }
+        }
+        findViewById<Button>(R.id.btnDangerNotifAccess).setOnClickListener {
+            try {
+                startActivity(
+                    Intent(
+                        android.provider.Settings
+                            .ACTION_NOTIFICATION_LISTENER_SETTINGS
+                    )
+                )
+                toast("Turn on Clarity Guard to hide blocked apps' notifications during Danger Lock.")
+            } catch (e: Exception) {
+                toast("Notification access settings are not available on this phone.")
+            }
+        }
         findViewById<Button>(R.id.btnOpenDangerLock).setOnClickListener {
             startActivity(Intent(this, DangerLockActivity::class.java))
         }
@@ -688,6 +713,11 @@ class MainActivity : AppCompatActivity() {
             "Danger Lock: Active, " + formatDangerRemaining(left) +
                 " left, $allowedCount allowed apps, $smsText" +
                 ", shade collapses: $shade" +
+                ", recents blocked: " + Prefs.recentsBlockCount(this) +
+                ", home blocked: " + Prefs.homeBlockCount(this) +
+                ", " + Prefs.backgroundKillsText(this) +
+                if (Prefs.lastNavEvent(this).isEmpty()) ""
+                else ", last nav: " + Prefs.lastNavEvent(this) +
                 if (attempts.isEmpty()) "" else ", blocked: $attempts"
         } else {
             "Danger Lock: Off, $allowedCount allowed apps, $smsText" +

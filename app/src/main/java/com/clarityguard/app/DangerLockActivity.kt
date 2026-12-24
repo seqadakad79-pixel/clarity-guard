@@ -105,6 +105,13 @@ class DangerLockActivity : AppCompatActivity() {
         try {
             findViewById<android.widget.LinearLayout>(R.id.dangerToggles)
                 .addView(QuickToggles.build(this, flatTiles = true))
+            // v1.3.7: Wi-Fi / Light / Data / Bluetooth ALSO on page 1,
+            // visible immediately - no swipe hunting (Sakib could not
+            // find page 2, so the toggles looked missing).
+            findViewById<android.widget.LinearLayout>(R.id.dangerTogglesPage1)
+                .addView(
+                    QuickToggles.build(this, flatTiles = true, compact = true)
+                )
         } catch (e: Exception) {
             Prefs.recordError(this, "dangerToggles", e)
         }
@@ -127,7 +134,10 @@ class DangerLockActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (Prefs.dangerLockActive(this)) wasActive = true
+        if (Prefs.dangerLockActive(this)) {
+            wasActive = true
+            maybeStartLockTask()
+        }
         loadAllowedApps()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
@@ -148,6 +158,39 @@ class DangerLockActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    /**
+     * True navigation disable (v1.3.7): lock task mode removes Back /
+     * Recents / Home at system level. Device Owner: silent, whitelist
+     * enforced. Normal install: only if Sakib enabled "Pin Danger
+     * screen" (Android shows a pin prompt, unpin gesture exists).
+     */
+    private fun maybeStartLockTask() {
+        try {
+            val am = getSystemService(android.content.Context.ACTIVITY_SERVICE)
+                as android.app.ActivityManager
+            if (am.lockTaskModeState !=
+                android.app.ActivityManager.LOCK_TASK_MODE_NONE
+            ) return
+            if (Prefs.isDeviceOwner(this) || Prefs.dangerPinScreen(this)) {
+                startLockTask()
+                Prefs.recordNavEvent(this, "lock task started")
+            }
+        } catch (e: Exception) {
+            Prefs.recordError(this, "startLockTask", e)
+        }
+    }
+
+    private fun stopLockTaskQuietly() {
+        try {
+            val am = getSystemService(android.content.Context.ACTIVITY_SERVICE)
+                as android.app.ActivityManager
+            if (am.lockTaskModeState !=
+                android.app.ActivityManager.LOCK_TASK_MODE_NONE
+            ) stopLockTask()
+        } catch (e: Exception) {
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (Prefs.dangerLockActive(this)) {
@@ -163,6 +206,16 @@ class DangerLockActivity : AppCompatActivity() {
     /** Page 1 shows the first 8 allowed apps, page 2 the rest. */
     private fun pageApps(page: Int): List<AllowedApp> =
         if (page == 0) allowedApps.take(8) else allowedApps.drop(8)
+
+    private var pageDetector: GestureDetector? = null
+
+    // v1.3.7 swipe fix: the GridView consumed every touch, so the parent
+    // touch listener never saw the fling and page 2 was unreachable.
+    // Observe touches at dispatch level (never consume) instead.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        pageDetector?.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
+    }
 
     private fun setupPaging() {
         val detector = GestureDetector(
@@ -186,10 +239,7 @@ class DangerLockActivity : AppCompatActivity() {
                 }
             }
         )
-        findViewById<View>(R.id.dangerPages).setOnTouchListener { _, ev ->
-            detector.onTouchEvent(ev)
-            false
-        }
+        pageDetector = detector
         dot1.setOnClickListener { showPage(0) }
         dot2.setOnClickListener { showPage(1) }
     }
@@ -240,7 +290,9 @@ class DangerLockActivity : AppCompatActivity() {
                 DhakaTime.dateLine() + " - Dhaka"
             val battery = DhakaTime.batteryText(this)
             tvMeta.text = DhakaTime.clock() + " Dhaka - " +
-                DhakaTime.endsAt(Prefs.dangerLockEnd(this))
+                DhakaTime.endsAt(Prefs.dangerLockEnd(this)) +
+                if (DangerEnforcer.isDefaultHome(this)) ""
+                else "\nTip: set Clarity Guard as Home app for a stronger lock."
             tvBattery.text = if (battery.isEmpty()) "Battery" else battery
             tvPage2Meta.text = DhakaTime.clock() + " Dhaka - " +
                 DhakaTime.endsAt(Prefs.dangerLockEnd(this)) +
@@ -260,6 +312,8 @@ class DangerLockActivity : AppCompatActivity() {
         if (wasActive) {
             // The timer ended while this screen was open: close by itself.
             wasActive = false
+            stopLockTaskQuietly()
+            DangerEnforcer.applyOwnerDangerState(this)
             Prefs.applyLauncherVisibility(this)
             toast("Danger Lock has ended.")
             finish()

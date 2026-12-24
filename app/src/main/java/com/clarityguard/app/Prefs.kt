@@ -739,6 +739,11 @@ object Prefs {
         applyLauncherVisibility(ctx)
         applyDeviceOwnerState(ctx)
         scheduleWatchdog(ctx)
+        // v1.3.7: Danger ON disables everything else - kill background
+        // processes of non-allowed apps now (service repeats every 30s)
+        // and, for Device Owner installs, truly suspend them.
+        DangerEnforcer.killBackgroundApps(ctx, minGapMs = 0L)
+        DangerEnforcer.applyOwnerDangerState(ctx)
     }
     fun dangerTotalMs(ctx: Context): Long =
         prefs(ctx).getLong("danger_total_ms", 0L)
@@ -861,5 +866,54 @@ object Prefs {
         prefs(ctx).getBoolean("danger_allow_sms", true)
     fun setDangerAllowSms(ctx: Context, v: Boolean) =
         prefs(ctx).edit().putBoolean("danger_allow_sms", v).apply()
+
+    // ---- Danger nav / background diagnostics + options (v1.3.7) ----
+    // Optional screen pinning (lock task) during Danger. Default OFF:
+    // pinning shows a system prompt and has an unpin gesture, so it is
+    // Sakib's choice, never forced. Device Owner lock task needs no
+    // prompt and is applied automatically when owner.
+    fun dangerPinScreen(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("danger_pin_screen", false)
+    fun setDangerPinScreen(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("danger_pin_screen", v).apply()
+    fun recordNavEvent(ctx: Context, detail: String) {
+        try {
+            val p = prefs(ctx)
+            val key = when {
+                detail.startsWith("recents") -> "diag_recents_blocks"
+                detail.startsWith("home") -> "diag_home_blocks"
+                else -> "diag_nav_events"
+            }
+            p.edit().putString("diag_last_nav", detail.take(160))
+                .putInt(key, p.getInt(key, 0) + 1).apply()
+        } catch (ignored: Exception) {}
+    }
+    fun recentsBlockCount(ctx: Context): Int =
+        prefs(ctx).getInt("diag_recents_blocks", 0)
+    fun homeBlockCount(ctx: Context): Int =
+        prefs(ctx).getInt("diag_home_blocks", 0)
+    fun lastNavEvent(ctx: Context): String =
+        prefs(ctx).getString("diag_last_nav", "") ?: ""
+    fun recordBackgroundKills(ctx: Context, count: Int) {
+        try {
+            val p = prefs(ctx)
+            p.edit().putInt("diag_bg_kills_last", count)
+                .putInt("diag_bg_kills_total",
+                    p.getInt("diag_bg_kills_total", 0) + count)
+                .putLong("diag_bg_kills_at", System.currentTimeMillis())
+                .apply()
+        } catch (ignored: Exception) {}
+    }
+    fun backgroundKillsText(ctx: Context): String {
+        val last = prefs(ctx).getInt("diag_bg_kills_last", 0)
+        val total = prefs(ctx).getInt("diag_bg_kills_total", 0)
+        return "background apps killed: $last last sweep, $total total"
+    }
+    fun suspendedPackages(ctx: Context): Set<String> =
+        HashSet(prefs(ctx).getStringSet("danger_suspended", emptySet())
+            ?: emptySet())
+    fun setSuspendedPackages(ctx: Context, set: Set<String>) =
+        prefs(ctx).edit().putStringSet("danger_suspended", HashSet(set))
+            .commit()
 
 }
