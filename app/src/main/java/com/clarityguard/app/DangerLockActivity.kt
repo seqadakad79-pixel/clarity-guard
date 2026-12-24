@@ -78,8 +78,8 @@ class DangerLockActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_danger_lock)
         try {
-            window.statusBarColor = Color.parseColor("#16060A")
-            window.navigationBarColor = Color.parseColor("#16060A")
+            window.statusBarColor = Color.BLACK
+            window.navigationBarColor = Color.BLACK
         } catch (e: Exception) {
             // Bar tinting is cosmetic; never crash for it.
         }
@@ -104,7 +104,7 @@ class DangerLockActivity : AppCompatActivity() {
         // brightness — the shade is blocked, so these live here.
         try {
             findViewById<android.widget.LinearLayout>(R.id.dangerToggles)
-                .addView(QuickToggles.build(this))
+                .addView(QuickToggles.build(this, flatTiles = true))
         } catch (e: Exception) {
             Prefs.recordError(this, "dangerToggles", e)
         }
@@ -208,10 +208,10 @@ class DangerLockActivity : AppCompatActivity() {
                 .start()
         }
         dot1.setTextColor(
-            if (page == 0) Color.WHITE else Color.parseColor("#7A4A50")
+            if (page == 0) Color.WHITE else Color.parseColor("#424242")
         )
         dot2.setTextColor(
-            if (page == 1) Color.WHITE else Color.parseColor("#7A4A50")
+            if (page == 1) Color.WHITE else Color.parseColor("#424242")
         )
         swipeHint.text = if (page == 0) {
             "Swipe for Control Center"
@@ -230,9 +230,14 @@ class DangerLockActivity : AppCompatActivity() {
         val remaining = Prefs.dangerLockEnd(this) - System.currentTimeMillis()
         if (remaining > 0) {
             wasActive = true
-            tvCountdown.text = formatRemaining(remaining)
+            tvCountdown.text =
+                "Danger Lock ends in " + formatRemaining(remaining)
             tvState.text =
-                "Danger Lock is active. Only selected apps are allowed.\nNo exit until the timer ends."
+                "Only selected apps are allowed. No exit until the timer ends."
+            findViewById<TextView>(R.id.tvDangerClock).text =
+                DhakaTime.clock().substringBefore(" ")
+            findViewById<TextView>(R.id.tvDangerDate).text =
+                DhakaTime.dateLine() + " - Dhaka"
             val battery = DhakaTime.batteryText(this)
             tvMeta.text = DhakaTime.clock() + " Dhaka - " +
                 DhakaTime.endsAt(Prefs.dangerLockEnd(this))

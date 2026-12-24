@@ -46,7 +46,7 @@ object QuickToggles {
     private var torchCameraId: String? = null
 
     /** Builds the toggle row + brightness slider as one glass card. */
-    fun build(activity: Activity): View {
+    fun build(activity: Activity, flatTiles: Boolean = false): View {
         val palette = ThemeColors.palette(activity)
         val density = activity.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density).toInt()
@@ -54,7 +54,9 @@ object QuickToggles {
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(10))
-            background = GradientDrawable().apply {
+            // ColorOS quick-settings style on Danger page 2: flat dark
+            // card, no glass/gradient. Launcher keeps the glass card.
+            background = if (flatTiles) null else GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(22).toFloat()
                 setColor(Color.argb(46, 255, 255, 255))
@@ -80,11 +82,11 @@ object QuickToggles {
         }
         val dataLabel = arrayOf<TextView?>(null)
         val wifiLabel = arrayOf<TextView?>(null)
-        row.addView(toggleCell(activity, R.drawable.ic_data, "Mobile Data") {
+        row.addView(toggleCell(activity, R.drawable.ic_data, "Mobile Data", flatTiles) {
             toggleMobileData(activity)
             refreshStates(activity, dataLabel[0], wifiLabel[0])
         }.also { dataLabel[0] = it.findViewWithTag("toggleLabel") })
-        row.addView(toggleCell(activity, R.drawable.ic_wifi, "Wi-Fi") {
+        row.addView(toggleCell(activity, R.drawable.ic_wifi, "Wi-Fi", flatTiles) {
             toggleWifi(activity)
             refreshStates(activity, dataLabel[0], wifiLabel[0])
         }.also { wifiLabel[0] = it.findViewWithTag("toggleLabel") })
@@ -98,10 +100,10 @@ object QuickToggles {
             }
         }
         Handler(Looper.getMainLooper()).postDelayed(refresher, 2_000L)
-        row.addView(toggleCell(activity, R.drawable.ic_bluetooth, "Bluetooth") {
+        row.addView(toggleCell(activity, R.drawable.ic_bluetooth, "Bluetooth", flatTiles) {
             toggleBluetooth(activity)
         })
-        row.addView(toggleCell(activity, R.drawable.ic_torch, "Torch") {
+        row.addView(toggleCell(activity, R.drawable.ic_torch, "Torch", flatTiles) {
             toggleTorch(activity)
         })
         card.addView(row)
@@ -154,6 +156,7 @@ object QuickToggles {
         activity: Activity,
         iconRes: Int,
         label: String,
+        flatTiles: Boolean = false,
         onClick: () -> Unit
     ): View {
         val density = activity.resources.displayMetrics.density
@@ -168,9 +171,14 @@ object QuickToggles {
             ).apply { setMargins(dp(4), 0, dp(4), 0) }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(16).toFloat()
-                setColor(Color.argb(38, 255, 255, 255))
-                setStroke(dp(1), ThemeColors.withAlpha(palette.light, 90))
+                cornerRadius = dp(18).toFloat()
+                if (flatTiles) {
+                    // ColorOS tile: flat #1C1C1E rounded square.
+                    setColor(Color.parseColor("#1C1C1E"))
+                } else {
+                    setColor(Color.argb(38, 255, 255, 255))
+                    setStroke(dp(1), ThemeColors.withAlpha(palette.light, 90))
+                }
             }
             isClickable = true
             isFocusable = true
