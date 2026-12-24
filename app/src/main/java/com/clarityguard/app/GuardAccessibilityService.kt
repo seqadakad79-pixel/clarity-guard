@@ -147,12 +147,12 @@ class GuardAccessibilityService : AccessibilityService() {
                 // v1.3.7 Super Power model: while Danger runs, sweep
                 // background apps every 30s; when the timer ends,
                 // unsuspend (Device Owner) and release.
-                val dangerNow = Prefs.dangerLockActive(this)
+                val dangerNow = Prefs.dangerLockActive(this@GuardAccessibilityService)
                 if (dangerNow) {
-                    DangerEnforcer.killBackgroundApps(this)
+                    DangerEnforcer.killBackgroundApps(this@GuardAccessibilityService)
                 } else if (wasDangerActive) {
-                    DangerEnforcer.applyOwnerDangerState(this)
-                    Prefs.recordNavEvent(this, "danger ended, released")
+                    DangerEnforcer.applyOwnerDangerState(this@GuardAccessibilityService)
+                    Prefs.recordNavEvent(this@GuardAccessibilityService, "danger ended, released")
                 }
                 wasDangerActive = dangerNow
                 val root = rootInActiveWindow
@@ -1322,12 +1322,12 @@ class GuardAccessibilityService : AccessibilityService() {
                 // v1.3.7 Super Power model: while Danger runs, sweep
                 // background apps every 30s; when the timer ends,
                 // unsuspend (Device Owner) and release.
-                val dangerNow = Prefs.dangerLockActive(this)
+                val dangerNow = Prefs.dangerLockActive(this@GuardAccessibilityService)
                 if (dangerNow) {
-                    DangerEnforcer.killBackgroundApps(this)
+                    DangerEnforcer.killBackgroundApps(this@GuardAccessibilityService)
                 } else if (wasDangerActive) {
-                    DangerEnforcer.applyOwnerDangerState(this)
-                    Prefs.recordNavEvent(this, "danger ended, released")
+                    DangerEnforcer.applyOwnerDangerState(this@GuardAccessibilityService)
+                    Prefs.recordNavEvent(this@GuardAccessibilityService, "danger ended, released")
                 }
                 wasDangerActive = dangerNow
                 val root = rootInActiveWindow
