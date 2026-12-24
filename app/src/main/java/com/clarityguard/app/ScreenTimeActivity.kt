@@ -173,16 +173,16 @@ class ScreenTimeActivity : AppCompatActivity() {
         ).show()
     }
 
-    private inner class AppAdapter : BaseAdapter() {
+    private class Holder(
+        val icon: ImageView,
+        val name: TextView,
+        val usage: TextView,
+        val switch: Switch,
+        val progress: ProgressBar,
+        val chip: TextView
+    )
 
-        private class Holder(
-            val icon: ImageView,
-            val name: TextView,
-            val usage: TextView,
-            val switch: Switch,
-            val progress: ProgressBar,
-            val chip: TextView
-        )
+    private inner class AppAdapter : BaseAdapter() {
 
         override fun getCount(): Int = shownApps.size
         override fun getItem(position: Int): AppItem = shownApps[position]

@@ -152,15 +152,15 @@ class AppPickerActivity : AppCompatActivity() {
         ).show()
     }
 
-    private inner class AppAdapter : BaseAdapter() {
+    private class Holder(
+        val root: View,
+        val icon: ImageView,
+        val name: TextView,
+        val pkg: TextView,
+        val switch: Switch
+    )
 
-        private class Holder(
-            val root: View,
-            val icon: ImageView,
-            val name: TextView,
-            val pkg: TextView,
-            val switch: Switch
-        )
+    private inner class AppAdapter : BaseAdapter() {
 
         override fun getCount(): Int = shownApps.size
         override fun getItem(position: Int): AppItem = shownApps[position]
