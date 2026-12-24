@@ -21,7 +21,20 @@
             android:textSize="24sp"
             android:textStyle="bold" />
 
-        <FrameLayout
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_pill_translucent"
+            android:letterSpacing="0.06"
+            android:paddingLeft="16dp" android:paddingTop="7dp"
+            android:paddingRight="16dp" android:paddingBottom="7dp"
+            android:text="Stay Focus Your Goal"
+            android:textColor="#CFE6FF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <FrameLayout android:id="@+id/focusRingContainer"
             android:layout_width="270dp"
             android:layout_height="270dp"
             android:layout_marginTop="34dp">
@@ -50,7 +63,7 @@
                     android:id="@+id/tvDurationLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Focus Lock বন্ধ আছে"
+                    android:text="Focus Lock is off"
                     android:textColor="#B9C6E4"
                     android:textSize="16sp" />
             </LinearLayout>
@@ -61,7 +74,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="30dp"
             android:gravity="center"
-            android:text="When you fear God, sin loses its charm."
+            android:text="Small focus, repeated daily, becomes discipline."
             android:textColor="#D7E0F2"
             android:textSize="17sp" />
 
@@ -79,29 +92,29 @@
 
                 <Button
                     android:id="@+id/btnPreset10"
-                    style="@style/GuardSoftButton"
+                    android:tag="soft" style="@style/GuardSoftButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginRight="8dp"
                     android:layout_weight="1"
-                    android:text="10 মিনিট" />
+                    android:text="10 min" />
 
                 <Button
                     android:id="@+id/btnPreset25"
-                    style="@style/GuardSoftButton"
+                    android:tag="soft" style="@style/GuardSoftButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginRight="8dp"
                     android:layout_weight="1"
-                    android:text="25 মিনিট" />
+                    android:text="25 min" />
 
                 <Button
                     android:id="@+id/btnPreset60"
-                    style="@style/GuardSoftButton"
+                    android:tag="soft" style="@style/GuardSoftButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="60 মিনিট" />
+                    android:text="60 min" />
             </LinearLayout>
 
             <EditText
@@ -111,16 +124,16 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:gravity="center"
-                android:hint="নিজের মতো মিনিট, e.g. 90"
+                android:hint="Custom minutes, e.g. 90"
                 android:inputType="number" />
 
             <Button
                 android:id="@+id/btnStartFocus"
-                style="@style/GuardPrimaryButton"
+                android:tag="primary" style="@style/GuardPrimaryButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Focus Lock শুরু করো" />
+                android:text="Start Focus Lock" />
         </LinearLayout>
 
         <Button
@@ -131,7 +144,7 @@
             android:layout_marginTop="34dp"
             android:paddingLeft="44dp"
             android:paddingRight="44dp"
-            android:text="Cancel"
+            android:text="Cancel Focus Lock"
             android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

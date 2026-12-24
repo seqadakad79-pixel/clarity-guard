@@ -2,21 +2,30 @@
 <resources>
     <style name="Theme.ClarityGuard" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="colorPrimary">@color/guard_blue</item>
-        <item name="colorPrimaryDark">@color/guard_dark</item>
+        <item name="colorPrimaryDark">@color/guard_blue_dark</item>
         <item name="colorAccent">@color/guard_blue</item>
         <item name="android:windowBackground">@color/guard_bg</item>
-        <item name="android:statusBarColor">#0B5ED7</item>
-        <item name="android:navigationBarColor">@color/guard_bg</item>
+        <item name="android:statusBarColor">#062F6E</item>
+        <item name="android:navigationBarColor">@color/white</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
     <style name="Theme.ClarityGuard.Block" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@drawable/bg_block_gradient</item>
         <item name="android:statusBarColor">#0B1226</item>
+        <item name="android:navigationBarColor">#0B1226</item>
     </style>
 
+    <!-- Small-caps section header above a group of cards -->
     <style name="GuardSectionTitle">
+        <item name="android:textColor">@color/guard_muted</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:letterSpacing">0.1</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <!-- Title inside a card -->
+    <style name="GuardCardTitle">
         <item name="android:textColor">@color/guard_text</item>
         <item name="android:textSize">17sp</item>
-        <item name="android:letterSpacing">0.04</item>
         <item name="android:textStyle">bold</item>
     </style>
     <style name="GuardHint">

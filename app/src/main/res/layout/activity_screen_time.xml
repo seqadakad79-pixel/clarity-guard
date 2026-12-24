@@ -9,7 +9,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="⏱অ্যাপ স্ক্রিন টাইম"
+        android:text="Screen Time"
         android:textColor="@color/guard_text"
         android:textSize="24sp"
         android:textStyle="bold" />
@@ -18,7 +18,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="প্রতিটি app-এর দৈনিক সময়সীমা নির্ধারণ করুন। সময় শেষ হলে app ব্লক হবে।" />
+        android:text="Set a daily limit for each app. When the time runs out, the app is blocked." />
 
     <EditText
         android:id="@+id/etSearch"
@@ -26,7 +26,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="14dp"
-        android:hint="অ্যাপ খুঁজুন..."
+        android:hint="Search apps"
         android:inputType="text"
         android:singleLine="true" />
 
@@ -34,7 +34,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="সীমা পরিবর্তন বা বন্ধ করতে PIN লাগবে (PIN সেট থাকলে)।" />
+        android:text="Changing or removing a limit requires your PIN (when one is set)." />
 
     <LinearLayout
         android:id="@+id/usageAccessCard"
@@ -49,7 +49,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Usage Access permission দরকার"
+            android:text="Usage Access permission needed"
             android:textColor="@color/guard_text"
             android:textSize="17sp"
             android:textStyle="bold" />
@@ -58,15 +58,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="কোন app কতক্ষণ ব্যবহার হয়েছে জানতে এই permission লাগবে। Settings-এ Clarity Guard বেছে Allow করো।" />
+            android:text="This permission lets Clarity Guard see how long each app was used. In Settings, select Clarity Guard and allow it." />
 
         <Button
             android:id="@+id/btnGrantUsage"
-            style="@style/GuardPrimaryButton"
+            android:tag="primary" style="@style/GuardPrimaryButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="Usage Access চালু করো" />
+            android:text="Grant Usage Access" />
     </LinearLayout>
 
     <ProgressBar

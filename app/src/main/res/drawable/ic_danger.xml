@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Red shield with a white exclamation mark: Danger Lock -->
+    <path android:fillColor="#B71C1C"
+        android:pathData="M12,1.8 L20,4.8 V11 C20,16.4 16.6,20.2 12,22.2 C7.4,20.2 4,16.4 4,11 V4.8 Z" />
+    <path android:fillColor="#E53935"
+        android:pathData="M12,3.6 L18.2,5.9 V11 C18.2,15.3 15.6,18.5 12,20.2 C8.4,18.5 5.8,15.3 5.8,11 V5.9 Z" />
+    <path android:fillColor="#FF8A80"
+        android:pathData="M7.6,6.6 C9,5.9 10.5,5.3 12,4.8 L12,9 C10.4,8.7 8.9,7.9 7.6,6.6 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M11,8 h2 l-0.35,6.4 h-1.3 Z M12,15.9 a1.25,1.25 0 1,0 0.001,0 Z" />
+</vector>

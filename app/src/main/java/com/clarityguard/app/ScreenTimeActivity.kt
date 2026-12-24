@@ -50,6 +50,7 @@ class ScreenTimeActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_screen_time)
+        ThemeColors.applyAccent(this)
 
         progress = findViewById(R.id.progressLoading)
         usageCard = findViewById(R.id.usageAccessCard)
@@ -129,9 +130,9 @@ class ScreenTimeActivity : AppCompatActivity() {
     }
 
     private fun formatMinutes(min: Int): String = when {
-        min < 60 -> "$min মিনিট"
-        min % 60 == 0 -> "${min / 60} ঘণ্টা"
-        else -> "${min / 60} ঘণ্টা ${min % 60} মিনিট"
+        min < 60 -> "$min min"
+        min % 60 == 0 -> "${min / 60} h"
+        else -> "${min / 60} h ${min % 60} min"
     }
 
     /** PIN gate for changing/removing an existing limit. */
@@ -145,18 +146,18 @@ class ScreenTimeActivity : AppCompatActivity() {
             InputType.TYPE_NUMBER_VARIATION_PASSWORD
         input.hint = "PIN"
         AlertDialog.Builder(this)
-            .setTitle("PIN দাও")
-            .setMessage("সীমা পরিবর্তন বা বন্ধ করতে PIN লাগবে।")
+            .setTitle("Enter PIN")
+            .setMessage("Your PIN is required to change or remove a limit.")
             .setView(input)
-            .setPositiveButton("ঠিক আছে") { _, _ ->
+            .setPositiveButton("Confirm") { _, _ ->
                 if (Prefs.verifyPin(this, input.text.toString())) {
                     action()
                 } else {
-                    Toast.makeText(this, "ভুল PIN", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Incorrect PIN", Toast.LENGTH_SHORT).show()
                     adapter.notifyDataSetChanged()
                 }
             }
-            .setNegativeButton("বাতিল") { _, _ -> adapter.notifyDataSetChanged() }
+            .setNegativeButton("Cancel") { _, _ -> adapter.notifyDataSetChanged() }
             .setOnCancelListener { adapter.notifyDataSetChanged() }
             .show()
     }
@@ -167,8 +168,8 @@ class ScreenTimeActivity : AppCompatActivity() {
         adapter.notifyDataSetChanged()
         Toast.makeText(
             this,
-            if (minutes == null) "${item.label}-এর সীমা উঠল"
-            else "⏱${item.label}: দিনে ${formatMinutes(minutes)}",
+            if (minutes == null) "Limit removed for ${item.label}"
+            else "${item.label}: ${formatMinutes(minutes)} per day",
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -218,9 +219,9 @@ class ScreenTimeActivity : AppCompatActivity() {
             val limit = item.limitMinutes
             holder.usage.text = if (limit != null) {
                 "${formatMinutes(item.usedMinutes)} / ${formatMinutes(limit)}" +
-                    if (item.usedMinutes >= limit) "  •  শেষ" else ""
+                    if (item.usedMinutes >= limit) "  -  limit reached" else ""
             } else {
-                "আজ ব্যবহার: ${formatMinutes(item.usedMinutes)}"
+                "Used today: ${formatMinutes(item.usedMinutes)}"
             }
             holder.progress.progress = if (limit != null && limit > 0) {
                 (item.usedMinutes * 100 / limit).coerceIn(0, 100)
@@ -228,8 +229,9 @@ class ScreenTimeActivity : AppCompatActivity() {
                 0
             }
             holder.chip.text = if (limit != null) "${formatMinutes(limit)}"
-            else "সীমা নেই — tap করে সেট করো"
+            else "No limit - tap to set"
 
+            ThemeColors.applySwitch(holder.switch, ThemeColors.palette(this@ScreenTimeActivity))
             holder.switch.setOnCheckedChangeListener(null)
             holder.switch.isChecked = limit != null
             holder.switch.setOnCheckedChangeListener { _, checked ->

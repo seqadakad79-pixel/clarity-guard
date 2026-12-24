@@ -91,15 +91,15 @@ object Prefs {
 
     /** Human-readable effective state for the diagnostics card. */
     fun blockingReason(ctx: Context): String = when {
-        !isProtectionEnabled(ctx) -> "না — Protection বন্ধ আছে"
-        focusActive(ctx) -> "হ্যাঁ — Focus Lock চলছে"
+        !isProtectionEnabled(ctx) -> "No - Protection is off"
+        focusActive(ctx) -> "Yes - Focus Lock is running"
         System.currentTimeMillis() < manualBlockUntil(ctx) ->
-            "হ্যাঁ — Block Now চলছে"
+            "Yes - Block Now is running"
         scheduleEnabled(ctx) && inScheduleWindow(ctx) ->
-            "হ্যাঁ — Schedule সময়ের মধ্যে"
+            "Yes - inside the schedule window"
         scheduleEnabled(ctx) ->
-            "আংশিক — Schedule সময়ের বাইরে: App Block চলবে, Schedule/Reels চলবে না"
-        else -> "হ্যাঁ — Protection চালু, Schedule বন্ধ"
+            "Partial - outside schedule: App Block works, Schedule/Reels do not"
+        else -> "Yes - Protection on, Schedule off"
     }
 
     // ---- Diagnostics (written by the accessibility service) ----
@@ -239,7 +239,7 @@ object Prefs {
     fun applyLauncherVisibility(ctx: Context) {
         applyDeviceOwnerState(ctx)
         try {
-            val hide = hideInFocus(ctx) && focusActive(ctx)
+            val hide = hideInFocus(ctx) && (focusActive(ctx) || dangerLockActive(ctx))
             val alias = ComponentName(ctx.packageName, ctx.packageName + ".LauncherAlias")
             ctx.packageManager.setComponentEnabledSetting(
                 alias,
@@ -284,6 +284,15 @@ object Prefs {
             // True hide (including Settings list) only with the extra toggle.
             val hide = deviceOwnerTrueHide(ctx) && hideInFocus(ctx) && focusActive(ctx)
             dpm.setApplicationHidden(admin, ctx.packageName, hide)
+            // Guest / multiple-user block (device owner only).
+            try {
+                if (guestModeBlockEnabled(ctx)) {
+                    dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_ADD_USER)
+                } else {
+                    dpm.clearUserRestriction(admin, android.os.UserManager.DISALLOW_ADD_USER)
+                }
+            } catch (ignored: Exception) {
+            }
             // DISALLOW_SAFE_BOOT / DISALLOW_FACTORY_RESET intentionally not
             // used: if the app died with them set, the user could be trapped.
         } catch (e: Exception) {
@@ -446,4 +455,183 @@ object Prefs {
             .joinToString("\n") { "- ${it.key}: ${it.value}" }
         return "Last 7 days: ${events.size} blocks\n$lines"
     }
+
+    // ---- v1.3 security features ----
+    fun appProtectionEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("app_protection", true)
+    fun setAppProtectionEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("app_protection", v).apply()
+
+    fun guestModeBlockEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("guest_block", false)
+    fun setGuestModeBlockEnabled(ctx: Context, v: Boolean) {
+        prefs(ctx).edit().putBoolean("guest_block", v).apply()
+        applyDeviceOwnerState(ctx)
+    }
+
+    fun adultWebsiteBlockEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("adult_web_block", true)
+    fun setAdultWebsiteBlockEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("adult_web_block", v).apply()
+
+    fun imageVideoSearchBlockEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("img_vid_search_block", false)
+    fun setImageVideoSearchBlockEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("img_vid_search_block", v).apply()
+
+    fun unsupportedBrowserBlockEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("unsupported_browser_block", false)
+    fun setUnsupportedBrowserBlockEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("unsupported_browser_block", v).apply()
+
+    fun inAppBrowserBlockEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("inapp_browser_block", false)
+    fun setInAppBrowserBlockEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("inapp_browser_block", v).apply()
+
+    /** Apps whose in-app link opening is watched (Messenger etc.). */
+    fun inAppWatchPackages(ctx: Context): MutableSet<String> =
+        HashSet(
+            prefs(ctx).getStringSet("inapp_watch_packages", null)
+                ?: setOf(
+                    "com.facebook.orca", "com.facebook.katana",
+                    "org.telegram.messenger", "com.whatsapp",
+                    "com.instagram.android"
+                )
+        )
+    fun setInAppWatchPackages(ctx: Context, set: Set<String>) =
+        prefs(ctx).edit().putStringSet("inapp_watch_packages", HashSet(set)).apply()
+
+    fun dnsProtectionEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("dns_protection", false)
+    fun setDnsProtectionEnabled(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("dns_protection", v).apply()
+
+    // ---- Auto Lock (daily scheduled device lock) ----
+    fun autoLockEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("auto_lock", false)
+    fun setAutoLockEnabled(ctx: Context, v: Boolean) {
+        prefs(ctx).edit().putBoolean("auto_lock", v).apply()
+        rearmAutoLock(ctx)
+    }
+    fun autoLockMinutes(ctx: Context): Int =
+        prefs(ctx).getInt("auto_lock_min", 23 * 60)
+    fun setAutoLockMinutes(ctx: Context, min: Int) {
+        prefs(ctx).edit().putInt("auto_lock_min", min).apply()
+        rearmAutoLock(ctx)
+    }
+
+    /** Arms the next daily Auto Lock alarm (exact only if permitted). */
+    fun rearmAutoLock(ctx: Context) {
+        try {
+            val intent = Intent(ctx, BootReceiver::class.java)
+            intent.action = "com.clarityguard.app.AUTO_LOCK"
+            val pending = PendingIntent.getBroadcast(
+                ctx, 79, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarm = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            if (!autoLockEnabled(ctx)) {
+                alarm.cancel(pending)
+                return
+            }
+            val cal = Calendar.getInstance()
+            val targetMin = autoLockMinutes(ctx)
+            cal.set(Calendar.HOUR_OF_DAY, targetMin / 60)
+            cal.set(Calendar.MINUTE, targetMin % 60)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            if (cal.timeInMillis <= System.currentTimeMillis()) {
+                cal.add(Calendar.DAY_OF_YEAR, 1)
+            }
+            val canExact = Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()
+            if (canExact) {
+                alarm.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, cal.timeInMillis, pending
+                )
+            } else {
+                alarm.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP, cal.timeInMillis, pending
+                )
+            }
+        } catch (e: Exception) {
+            // Best effort only.
+        }
+    }
+
+    // ---- Dynamic color: user accent theme (0=blue default) ----
+    fun accentTheme(ctx: Context): Int = prefs(ctx).getInt("accent_theme", 0)
+    fun setAccentTheme(ctx: Context, v: Int) =
+        prefs(ctx).edit().putInt("accent_theme", v).apply()
+
+    /** The 10 allowed browsers for Unsupported Browser Block. */
+    val ALLOWED_BROWSERS: Map<String, String> = linkedMapOf(
+        "com.android.chrome" to "Chrome",
+        "org.mozilla.firefox" to "Firefox",
+        "com.brave.browser" to "Brave",
+        "com.opera.browser" to "Opera",
+        "com.microsoft.emmx" to "Edge",
+        "com.sec.android.app.sbrowser" to "Samsung Internet",
+        "com.duckduckgo.mobile.android" to "DuckDuckGo",
+        "com.kiwibrowser.browser" to "Kiwi",
+        "mark.via.gp" to "Via",
+        "com.yandex.browser" to "Yandex"
+    )
+
+
+    // ---- Stats for dashboard (from block events + focus sessions) ----
+    fun blocksSince(ctx: Context, sinceMs: Long): Int {
+        val raw = prefs(ctx).getString("block_events", "") ?: ""
+        return raw.split(",").filter { it.isNotBlank() }
+            .count { (it.substringBefore(":").toLongOrNull() ?: 0L) >= sinceMs }
+    }
+    fun blocksToday(ctx: Context): Int {
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
+        return blocksSince(ctx, cal.timeInMillis)
+    }
+    fun blocksThisWeek(ctx: Context): Int =
+        blocksSince(ctx, System.currentTimeMillis() - 7L * 24 * 3600 * 1000)
+    fun recordFocusSession(ctx: Context, minutes: Long) {
+        val p = prefs(ctx)
+        p.edit()
+            .putInt("focus_sessions", p.getInt("focus_sessions", 0) + 1)
+            .putLong("focus_total_min", p.getLong("focus_total_min", 0L) + minutes)
+            .putLong("focus_last_day", System.currentTimeMillis())
+            .apply()
+    }
+    fun focusSessions(ctx: Context): Int = prefs(ctx).getInt("focus_sessions", 0)
+    fun focusTotalMinutes(ctx: Context): Long = prefs(ctx).getLong("focus_total_min", 0L)
+    fun setupChecklistDone(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("setup_done", false)
+    fun setSetupChecklistDone(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("setup_done", v).apply()
+
+
+    // ---- Danger Lock: only selected apps may run (super power mode style) ----
+    fun dangerLockEnd(ctx: Context): Long = prefs(ctx).getLong("danger_end", 0L)
+    fun dangerLockActive(ctx: Context): Boolean =
+        System.currentTimeMillis() < dangerLockEnd(ctx)
+    fun startDangerLock(ctx: Context, minutes: Long) {
+        val capped = minutes.coerceIn(1L, 24L * 60L)
+        prefs(ctx).edit()
+            .putLong("danger_end", System.currentTimeMillis() + capped * 60_000L)
+            .apply()
+        applyLauncherVisibility(ctx)
+        scheduleWatchdog(ctx)
+    }
+    fun stopDangerLock(ctx: Context) {
+        prefs(ctx).edit().putLong("danger_end", 0L).apply()
+        applyLauncherVisibility(ctx)
+    }
+    fun dangerWhitelist(ctx: Context): MutableSet<String> =
+        HashSet(prefs(ctx).getStringSet("danger_whitelist", emptySet()) ?: emptySet())
+    fun setDangerWhitelist(ctx: Context, set: Set<String>) =
+        prefs(ctx).edit().putStringSet("danger_whitelist", HashSet(set)).apply()
+    fun dangerAllowSms(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("danger_allow_sms", true)
+    fun setDangerAllowSms(ctx: Context, v: Boolean) =
+        prefs(ctx).edit().putBoolean("danger_allow_sms", v).apply()
+
 }

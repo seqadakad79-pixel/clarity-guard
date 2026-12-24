@@ -8,7 +8,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_header_gradient"
+        android:tag="heroFlat" android:background="@drawable/bg_header_gradient"
         android:orientation="vertical"
         android:paddingLeft="22dp"
         android:paddingTop="28dp"
@@ -16,9 +16,10 @@
         android:paddingBottom="26dp">
 
         <TextView
+            android:id="@+id/tvPickerTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="App বেছে ব্লক করো"
+            android:text="Choose apps to block"
             android:textColor="@color/white"
             android:textSize="23sp"
             android:textStyle="bold" />
@@ -28,7 +29,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="ফোনের app লোড হচ্ছে…"
+            android:text="Loading apps on this phone..."
             android:textColor="#D8F3E6"
             android:textSize="14sp" />
     </LinearLayout>
@@ -41,7 +42,7 @@
         android:layout_marginLeft="16dp"
         android:layout_marginTop="14dp"
         android:layout_marginRight="16dp"
-        android:hint="App খুঁজো (নাম লিখো)"
+        android:hint="Search apps by name"
         android:inputType="text"
         android:singleLine="true" />
 

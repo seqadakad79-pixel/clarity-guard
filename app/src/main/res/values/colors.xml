@@ -10,6 +10,7 @@
     <color name="guard_muted">#5C6B7A</color>
     <color name="guard_red">#E53935</color>
     <color name="guard_navy">#0B1226</color>
+    <color name="guard_divider">#E6EEF7</color>
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
 </resources>

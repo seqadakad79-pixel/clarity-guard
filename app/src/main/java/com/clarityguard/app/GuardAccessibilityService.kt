@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -15,29 +16,127 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 
+/**
+ * Clarity Guard accessibility engine (v1.3).
+ *
+ * Gating choices (deliberate, keep in sync with the UI copy):
+ *  - Power-off block: its own toggle/schedule (Prefs.powerOffBlockActive).
+ *  - Security features (App Protection, Guest Mode Block): active whenever
+ *    Protection is on OR Focus Lock is running, even outside the schedule
+ *    window. Turning them off with the schedule would let the user simply
+ *    wait for / switch to an unprotected hour and uninstall the app or
+ *    switch to Guest. Focus Lock always enforces App Protection for our
+ *    own settings pages, even if the App Protection toggle is off (v1.2.1
+ *    behaviour, preserved).
+ *  - Everything else (App Block list, Schedule list, TikTok, screen time,
+ *    Reels/Shorts, Telegram filter, Adult Website, Image/Video Search,
+ *    Unsupported Browser and In-App Browser blocks): App Block and screen
+ *    time run whenever Protection/Focus is on; the website/reels/telegram
+ *    features follow Prefs.blockingActive exactly as in v1.2.1, i.e. they
+ *    pause outside the schedule window when a schedule is enabled.
+ *
+ * All user-visible strings in this file are English. Bengali strings appear
+ * only inside detection marker lists (Settings on this phone may be in
+ * Bengali), never in a message shown to the user.
+ */
 class GuardAccessibilityService : AccessibilityService() {
 
     private var lastBlockAt = 0L
     private var lastBlockedKey = ""
     private var lastVisibilityCheckAt = 0L
-    private var lastSettingsCheckAt = 0L
     private var lastHeartbeatAt = 0L
     private var lastEventRecordAt = 0L
+    private var lastPreloadAt = 0L
     private var overlayView: View? = null
+    private var dangerEssentialCache: Set<String> = emptySet()
+    private var dangerEssentialCacheAt = 0L
     private val handler = Handler(Looper.getMainLooper())
 
     private val facebookApps = setOf("com.facebook.katana", "com.facebook.lite")
     private val instagramApps = setOf("com.instagram.android")
     private val youtubeApps = setOf("com.google.android.youtube")
     private val tiktokApps = setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
-    private val browserApps = setOf(
-        "com.android.chrome", "org.mozilla.firefox", "com.opera.browser",
-        "com.brave.browser", "com.microsoft.emmx", "com.sec.android.app.sbrowser"
-    )
     private val telegramApps = setOf(
         "org.telegram.messenger", "org.thunderdog.challegram"
     )
+
+    // Apps that handle http(s) links for their own domains. They must never
+    // be classified as "browsers" (that would make Unsupported Browser
+    // Block ban Telegram/Facebook, and would double-handle in-app links).
+    private val neverBrowserApps = setOf(
+        "com.facebook.katana", "com.facebook.lite", "com.facebook.orca",
+        "com.instagram.android", "org.telegram.messenger",
+        "org.thunderdog.challegram", "com.whatsapp", "com.whatsapp.w4b",
+        "com.google.android.youtube", "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill", "com.twitter.android",
+        "com.snapchat.android", "com.android.systemui", "android",
+        "com.android.intentresolver", "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        // Search/HTML viewers are not browsers with an address bar; never
+        // let Unsupported Browser Block ban them.
+        "com.google.android.googlequicksearchbox", "com.google.android.gms",
+        "com.android.htmlviewer"
+    )
+
+    // Hardcoded known browsers, unioned with the dynamically detected set so
+    // detection still works if PackageManager queries return nothing.
+    // Includes the 10 allowed browsers plus common unsupported ones (UC,
+    // Opera Mini, Dolphin, ...) so Unsupported Browser Block catches them
+    // even when dynamic detection misses them.
+    private val knownBrowsers = setOf(
+        "com.android.chrome", "com.chrome.beta", "com.chrome.dev",
+        "com.chrome.canary", "org.mozilla.firefox", "org.mozilla.firefox_beta",
+        "org.mozilla.fenix", "org.torproject.torbrowser",
+        "com.opera.browser", "com.opera.mini.native", "com.opera.touch",
+        "com.brave.browser", "com.microsoft.emmx", "com.sec.android.app.sbrowser",
+        "com.duckduckgo.mobile.android", "com.kiwibrowser.browser",
+        "mark.via.gp", "com.yandex.browser", "com.UCMobile.intl",
+        "com.uc.browser.en", "mobi.mgeek.TunnyBrowser", "com.dolphin.browser",
+        "com.cloudmosa.puffinFree", "com.alohamobile.browser",
+        "com.mycompany.app.soulbrowser", "com.lemurbrowser.exts",
+        "org.cromite.cromite", "com.vivaldi.browser", "com.ecosia.android",
+        "com.startpage.mobile", "com.qwant.liberty", "com.apusapps.browser",
+        "com.mx.browser", "com.huawei.browser", "com.mi.globalbrowser",
+        "com.heytap.browser", "com.coloros.browser", "com.oplus.browser",
+        "com.vivo.browser", "com.transsion.phoenix", "com.jio.web",
+        "org.bromite.bromite", "com.ksmobile.cb", "com.browser.lite"
+    )
+
+    // Modest built-in adult keyword list (English). Matched on word
+    // boundaries (see adultKeywordRegexes) so e.g. "anal" does not fire on
+    // "analysis" and "sex" does not fire on "Middlesex".
+    private val adultKeywords = listOf(
+        "porn", "porno", "pornography", "porn video", "pornhub", "xvideos",
+        "xnxx", "xhamster", "redtube", "youporn", "spankbang", "brazzers",
+        "onlyfans", "hentai", "xxx", "milf", "anal", "blowjob", "hardcore",
+        "erotic", "erotica", "sex video", "adult video", "desi porn",
+        "bangla porn", "blue film", "nude", "naked", "camgirl", "live sex",
+        "sex chat", "adult site", "free porn", "watch porn", "sex tube",
+        "choti", "shemale", "fetish", "bdsm", "creampie", "gangbang"
+    )
+    private val adultKeywordRegexes: List<Pair<String, Regex>> = adultKeywords.map { kw ->
+        val body = kw.split(" ").joinToString("\\s+") { Regex.escape(it) }
+        kw to Regex("\\b$body(?:s|es)?\\b")
+    }
+
     private val usageCache = HashMap<String, Pair<Long, Boolean>>()
+    private val lastScanAt = HashMap<String, Long>()
+    private val pendingRechecks = HashSet<String>()
+    private var lastForegroundPkg = ""
+    private var lastForegroundCheckAt = 0L
+
+    private var cachedBrowsers: Set<String>? = null
+    private var lastBrowserRefreshAt = 0L
+
+    /** Text collected from the active window, cached for one event. */
+    private class WindowText(
+        val full: String,       // lowercased: text + descriptions + view ids
+        val address: String,    // lowercased: address-bar / focused field text
+        val visibleLength: Int  // length of real text+descriptions only
+    )
+
+    private var cachedWindowText: WindowText? = null
+    private var windowTextTried = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -46,6 +145,9 @@ class GuardAccessibilityService : AccessibilityService() {
             Prefs.applyLauncherVisibility(this)
             Prefs.rearmFocusAlarm(this)
             Prefs.scheduleWatchdog(this)
+            DomainBlocklist.preload(this)
+            lastPreloadAt = System.currentTimeMillis()
+            browserPackages(allowRefresh = true)
         } catch (e: Exception) {
             Prefs.recordError(this, "onServiceConnected", e)
         }
@@ -74,83 +176,585 @@ class GuardAccessibilityService : AccessibilityService() {
         }
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) return
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            nowMs - lastEventRecordAt > 2_000L
-        ) {
+        val isWindowState =
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val isContentChange =
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        if (isWindowState && nowMs - lastEventRecordAt > 2_000L) {
             lastEventRecordAt = nowMs
             Prefs.recordLastEvent(this, pkg)
         }
+        // Other event types (clicks, scrolling, ...) need no work, except
+        // that a power-menu class can surface on any event type.
         val className = event.className?.toString() ?: ""
-        val protection = Prefs.isProtectionEnabled(this)
-        val focus = Prefs.focusActive(this)
-
-        if (Prefs.powerOffBlockActive(this) && isPowerMenu(event, pkg, className)) {
-            block("poweroff", pkg, "Power Off ব্লক করা আছে। PIN ছাড়া বন্ধ করা যাবে না।")
-            return
-        }
-        if (focus && isOurSettingsPage(event, pkg, className)) {
-            block("settings", pkg, "Focus মোড চলছে। এখন Clarity Guard বন্ধ বা uninstall করা যাবে না।")
-            return
-        }
-        if (!protection && !focus) return
-
-        // App Block list: blocked ALL the time (schedule does not gate it).
-        if (Prefs.blockedPackages(this).contains(pkg)) {
-            block("app", pkg, "এই app ব্লক করা আছে।")
-            return
-        }
-        // Schedule Block list: only inside window / Block Now / Focus.
-        if (Prefs.scheduleAppsActive(this) && Prefs.schedulePackages(this).contains(pkg)) {
-            block("schedule", pkg, "Schedule Block চলছে। নির্ধারিত সময় শেষ হলে খুলবে।")
-            return
-        }
-        if (Prefs.blockingActive(this) && tiktokApps.contains(pkg) && Prefs.tiktokEnabled(this)) {
-            block("tiktok", pkg, "TikTok ব্লক করা আছে।")
-            return
-        }
-        val limit = Prefs.screenLimits(this)[pkg]
-        if (limit != null && screenLimitExceeded(pkg, limit)) {
-            block("screentime", pkg, "আজকের সময় শেষ। এই app দিনে $limit মিনিটের বেশি চলবে না।")
-            return
-        }
-        if (!Prefs.blockingActive(this)) return
-
-        val reelsForPkg = reelsEnabledFor(pkg)
-        val needsText = reelsForPkg ||
-            (Prefs.keywordBlockEnabled(this) && Prefs.keywords(this).isNotEmpty() &&
-                browserApps.contains(pkg)) ||
-            (Prefs.telegramEnabled(this) && telegramApps.contains(pkg))
-        if (!needsText) return
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        if (!isWindowState && !isContentChange &&
+            !className.lowercase().contains("power")
         ) return
-        val root = rootInActiveWindow ?: return
-        val text = collectText(root, 0).lowercase()
+        evaluate(pkg, className, isWindowState, isContentChange, force = false)
+    }
+
+    private fun evaluate(
+        pkg: String,
+        className: String,
+        isWindowState: Boolean,
+        isContentChange: Boolean,
+        force: Boolean
+    ) {
+        cachedWindowText = null
+        windowTextTried = false
+        val nowMs = System.currentTimeMillis()
         val cls = className.lowercase()
 
-        if (reelsForPkg && isReelsSection(pkg, cls, text)) {
-            block("reels", pkg, "Reels/Shorts ব্লক করা আছে।")
+        // Read each pref once per event into locals (no repeated reads in
+        // the checks below; set-valued prefs are only read when the package
+        // category actually needs them).
+        val protection = Prefs.isProtectionEnabled(this)
+        val focus = Prefs.focusActive(this)
+        val blocking = Prefs.blockingActive(this)
+
+        // 1) Power-off block (own toggle/schedule, unchanged from v1.2.1).
+        if (Prefs.powerOffBlockActive(this) &&
+            isPowerMenu(pkg, cls, isWindowState)
+        ) {
+            block(
+                "poweroff", pkg,
+                "Power Off is blocked. The phone cannot be switched off without the PIN."
+            )
             return
         }
-        if (Prefs.keywordBlockEnabled(this) && browserApps.contains(pkg)) {
-            for (kw in Prefs.keywords(this)) {
-                if (kw.isNotEmpty() && text.contains(kw.lowercase())) {
-                    block("keyword", pkg, "Blocked keyword/domain: $kw")
+
+        // 2) Security features: run when Protection is on or Focus is
+        //    running, regardless of the schedule window (see class doc).
+        if ((protection || focus) && (isWindowState || isContentChange || force)) {
+            val appProtection = focus || Prefs.appProtectionEnabled(this)
+            val guestBlock = Prefs.guestModeBlockEnabled(this)
+            if ((appProtection && isSettingsLike(pkg)) ||
+                (guestBlock && (isSettingsLike(pkg) || pkg == "com.android.systemui"))
+            ) {
+                if (securityCheck(pkg, cls, appProtection, guestBlock,
+                        isWindowState, force)
+                ) return
+            }
+        }
+
+
+        // 2b) Danger Lock: ONLY whitelisted apps + safety essentials may
+        //     run, like ultra super power saving mode. Active regardless
+        //     of Protection/schedule until its timer ends or PIN exit.
+        if (Prefs.dangerLockActive(this) && (isWindowState || force)) {
+            if (!Prefs.dangerWhitelist(this).contains(pkg) &&
+                !isDangerEssential(pkg)
+            ) {
+                block(
+                    "dangerlock", pkg,
+                    "Danger Lock is active - only selected apps are allowed."
+                )
+                return
+            }
+        }
+
+        if (!protection && !focus) return
+
+        // 3) Foreground app checks. On window-state change always; while
+        //    the same app stays in front, re-check at most every 10s (so a
+        //    schedule starting or a screen-time limit expiring mid-use is
+        //    still caught without reading package sets on every event).
+        val foregroundCheck = isWindowState || force ||
+            pkg != lastForegroundPkg ||
+            nowMs - lastForegroundCheckAt > 10_000L
+        if (foregroundCheck) {
+            lastForegroundPkg = pkg
+            lastForegroundCheckAt = nowMs
+            // App Block list: blocked ALL the time (schedule does not gate it).
+            if (Prefs.blockedPackages(this).contains(pkg)) {
+                block("app", pkg, "This app is blocked.")
+                return
+            }
+            // Schedule Block list: only inside window / Block Now / Focus.
+            if (Prefs.scheduleAppsActive(this) &&
+                Prefs.schedulePackages(this).contains(pkg)
+            ) {
+                block(
+                    "schedule", pkg,
+                    "Schedule Block is active. This app will open when the scheduled time ends."
+                )
+                return
+            }
+            if (blocking && tiktokApps.contains(pkg) && Prefs.tiktokEnabled(this)) {
+                block("tiktok", pkg, "TikTok is blocked.")
+                return
+            }
+            val limit = Prefs.screenLimits(this)[pkg]
+            if (limit != null && screenLimitExceeded(pkg, limit)) {
+                block(
+                    "screentime", pkg,
+                    "Today's time is over. This app cannot be used more than $limit minutes per day."
+                )
+                return
+            }
+        }
+
+        // Website / reels / telegram features follow blockingActive.
+        if (!blocking) return
+        if (!isWindowState && !isContentChange && !force) return
+
+        val isBrowser = browserPackages(allowRefresh = isWindowState).contains(pkg)
+
+        // 4) Unsupported Browser Block: a detected browser that is not one
+        //    of the 10 allowed browsers. Never fires for allowed browsers,
+        //    launchers, SystemUI, Settings or our own app (the detected
+        //    set excludes those, and allowed browsers are checked first).
+        if ((isWindowState || force) && isBrowser &&
+            !Prefs.ALLOWED_BROWSERS.containsKey(pkg) &&
+            Prefs.unsupportedBrowserBlockEnabled(this)
+        ) {
+            block(
+                "unsupported-browser", pkg,
+                "This browser is not supported by Clarity Guard. " +
+                    "Please use an allowed browser such as Chrome or Firefox."
+            )
+            return
+        }
+
+        // 5) Content checks that need window text. Decide relevance from
+        //    package/class first so ordinary apps never pay for text
+        //    collection.
+        val reelsForPkg = reelsEnabledFor(pkg)
+        val adultWeb = isBrowser && Prefs.adultWebsiteBlockEnabled(this)
+        val keywordWeb = isBrowser && Prefs.keywordBlockEnabled(this)
+        val imageVideoSearch = isBrowser && Prefs.imageVideoSearchBlockEnabled(this)
+        val telegramFilter = telegramApps.contains(pkg) && Prefs.telegramEnabled(this)
+        val inAppClass = isInAppWebClass(cls)
+        val inAppWatch = inAppClass && Prefs.inAppBrowserBlockEnabled(this) &&
+            Prefs.inAppWatchPackages(this).contains(pkg)
+
+        if (!reelsForPkg && !adultWeb && !keywordWeb && !imageVideoSearch &&
+            !telegramFilter && !inAppWatch
+        ) return
+
+        // Throttle content-changed text scans per package/category to avoid
+        // jank; window-state changes always scan immediately. A throttled
+        // scan schedules one delayed re-check so a page that stops emitting
+        // events right after loading is still examined.
+        val scanKey = when {
+            reelsForPkg -> "reels:$pkg"
+            inAppWatch -> "inapp:$pkg"
+            telegramFilter -> "telegram:$pkg"
+            else -> "browser:$pkg"
+        }
+        val interval = if (reelsForPkg) 350L else 700L
+        if (scanThrottled(scanKey, interval, isWindowState, force, pkg)) return
+
+        val wt = windowText()
+        val text = wt?.full ?: ""
+        val address = wt?.address ?: ""
+
+        if (reelsForPkg && isReelsSection(pkg, cls, text)) {
+            block("reels", pkg, "Reels/Shorts are blocked.")
+            return
+        }
+
+        if (adultWeb || keywordWeb || imageVideoSearch) {
+            ensureBlocklistLoading()
+            if (imageVideoSearch && isImageVideoSearch(address, text)) {
+                block(
+                    "image-video-search", pkg,
+                    "Image and video search is blocked."
+                )
+                return
+            }
+            if (adultWeb || keywordWeb) {
+                val hit = adultHit(
+                    address, text,
+                    userKeywords = if (keywordWeb) Prefs.keywords(this) else emptySet(),
+                    builtInKeywords = keywordWeb,
+                    domainList = adultWeb
+                )
+                if (hit != null) {
+                    block("adult-website", pkg, "Blocked website or keyword: $hit")
                     return
                 }
             }
         }
-        if (Prefs.telegramEnabled(this) && telegramApps.contains(pkg)) {
-            for (kw in Prefs.keywords(this)) {
-                if (kw.isNotEmpty() && text.contains(kw.lowercase())) {
-                    block("telegram", pkg, "Telegram content filter: $kw")
-                    return
-                }
+
+        if (telegramFilter) {
+            val hit = telegramHit(cls, text, Prefs.keywords(this))
+            if (hit != null) {
+                block("telegram", pkg, "Telegram content filter: $hit")
+                return
+            }
+        }
+
+        if (inAppWatch) {
+            ensureBlocklistLoading()
+            // A clear Custom Tab / WebView screen inside a watched app.
+            // If we can see text, block only on an adult domain/keyword so
+            // normal links keep working; if no text is visible at all we
+            // cannot verify the link, so block the link opening itself.
+            val hit = adultHit(
+                address, text,
+                userKeywords = Prefs.keywords(this),
+                builtInKeywords = true,
+                domainList = true
+            )
+            if (hit != null) {
+                block("inapp-browser", pkg, "Blocked website or keyword: $hit")
+                return
+            }
+            if (wt == null || wt.visibleLength < 10) {
+                block(
+                    "inapp-browser", pkg,
+                    "Opening links inside this app is blocked. " +
+                        "Please use an allowed browser."
+                )
+                return
             }
         }
     }
 
+    // ------------------------------------------------------------------
+    // Security: App Protection + Guest Mode Block (one shared text scan)
+    // ------------------------------------------------------------------
+
+    private fun isSettingsLike(pkg: String): Boolean =
+        pkg == "com.android.settings" ||
+            pkg.contains("settings") ||
+            pkg.startsWith("com.coloros.") ||
+            pkg.startsWith("com.oplus.") ||
+            pkg.contains("securitycenter") ||
+            pkg.contains("safecenter") ||
+            pkg.contains("packageinstaller") ||
+            pkg.contains("permissioncontroller")
+
+    /**
+     * Returns true if a block was issued. Both checks require strong,
+     * specific markers so normal Settings use is never blocked:
+     *  - App Protection requires our app identity ("clarity guard" or our
+     *    package name) AND an action marker (uninstall / clear data /
+     *    force stop / device admin / accessibility / ...), or a matching
+     *    settings class with our identity on screen.
+     *  - Guest Mode requires a users-page class, or guest/add-user markers
+     *    together; a lone "Users & accounts" row in the Settings home list
+     *    does not block Settings itself.
+     */
+    private fun securityCheck(
+        pkg: String,
+        cls: String,
+        appProtection: Boolean,
+        guestBlock: Boolean,
+        isWindowState: Boolean,
+        force: Boolean
+    ): Boolean {
+        if (scanThrottled("security:$pkg", 800L, isWindowState, force, pkg)) {
+            return false
+        }
+        val wt = windowText() ?: return false
+        val text = wt.full
+
+        if (appProtection && isSettingsLike(pkg) && isOurSettingsPage(cls, text)) {
+            block(
+                "app-protection", pkg,
+                "Clarity Guard is protected. It cannot be uninstalled, " +
+                    "stopped or have its data cleared while protection is on."
+            )
+            return true
+        }
+        if (guestBlock && isGuestModePage(pkg, cls, text)) {
+            block(
+                "guest-mode", pkg,
+                "Guest Mode and user switching are blocked."
+            )
+            return true
+        }
+        return false
+    }
+
+    private fun isOurSettingsPage(cls: String, text: String): Boolean {
+        // Our identity must be on screen; without it this is just some
+        // other app's settings page and must not be blocked.
+        if (!text.contains("clarity guard") && !text.contains(packageName)) {
+            return false
+        }
+        val classMarkers = listOf(
+            "installedappdetails", "appinfo", "uninstall", "deviceadmin",
+            "accessibilitysettings", "accessibilitydetails",
+            "toggleaccessibility", "installedservices", "appstorage",
+            "storageusage", "manageapplications", "appopsdetails"
+        )
+        if (classMarkers.any { cls.contains(it) }) return true
+        val actionMarkers = listOf(
+            "uninstall", "clear data", "clear storage", "storage & cache",
+            "storage and cache", "force stop", "app info", "device admin",
+            "deactivate", "use clarity guard", "app permissions",
+            // Detection-only Bengali equivalents (Settings may be in Bengali):
+            "আনইনস্টল", "ডেটা সাফ", "ডেটা মুছুন", "স্টোরেজ",
+            "ফোর্স স্টপ", "জোর করে বন্ধ", "ডিভাইস অ্যাডমিন",
+            "অ্যাক্সেসিবিলিটি", "বন্ধ করুন"
+        )
+        if (actionMarkers.any { text.contains(it) }) return true
+        // Accessibility service list/detail for us: identity + the word
+        // accessibility is enough (turning the service off starts here).
+        if (text.contains("accessibility") &&
+            (cls.contains("accessibility") || text.contains("installed services") ||
+                text.contains("installed apps"))
+        ) return true
+        return false
+    }
+
+    private fun isGuestModePage(pkg: String, cls: String, text: String): Boolean {
+        val classMarkers = listOf(
+            "usersettings", "manageusers", "userdetails", "guestmode",
+            "switchuser", "userswitcher", "multiuser"
+        )
+        if (classMarkers.any { cls.contains(it) }) return true
+
+        // Strong text combinations only (see securityCheck doc). Bengali
+        // entries are detection markers, not UI text.
+        val hasGuest = text.contains("guest") || text.contains("অতিথি") ||
+            text.contains("গেস্ট")
+        val hasAddUser = text.contains("add user") || text.contains("add guest") ||
+            text.contains("ব্যবহারকারী যোগ")
+        val hasMultipleUsers = text.contains("multiple users") ||
+            text.contains("একাধিক ব্যবহারকারী")
+        val hasUsersAccounts = text.contains("users & accounts") ||
+            text.contains("users and accounts")
+        val hasRemoveUser = text.contains("remove user") ||
+            text.contains("delete user") || text.contains("switch user")
+
+        if (pkg == "com.android.systemui") {
+            // Quick-settings user switcher: only the clearest markers.
+            return text.contains("add guest") || text.contains("guest mode") ||
+                (hasGuest && hasAddUser)
+        }
+        if (hasAddUser && (hasGuest || hasMultipleUsers || hasUsersAccounts)) return true
+        if (hasMultipleUsers && (hasGuest || hasRemoveUser)) return true
+        if (hasUsersAccounts && (hasGuest || hasRemoveUser)) return true
+        if (text.contains("guest mode")) return true
+        return false
+    }
+
+    // ------------------------------------------------------------------
+    // Browsers: dynamic detection + adult / image-video search checks
+    // ------------------------------------------------------------------
+
+    /**
+     * Detected browsers = apps declaring CATEGORY_APP_BROWSER, plus apps
+     * that handle a generic https://example.com/ VIEW intent (a real
+     * browser handles any host; Facebook/Telegram/YouTube only handle
+     * their own hosts, so they do not match), unioned with the hardcoded
+     * known-browser list. Cached; refreshed at most every 5 minutes and
+     * only on window-state changes. QUERY_ALL_PACKAGES is in the manifest,
+     * so the queries see all installed browsers.
+     */
+    private fun browserPackages(allowRefresh: Boolean): Set<String> {
+        val now = System.currentTimeMillis()
+        val cached = cachedBrowsers
+        if (cached != null &&
+            (!allowRefresh || now - lastBrowserRefreshAt < 5 * 60_000L)
+        ) return cached
+        if (cached != null && !allowRefresh) return cached
+
+        val found = HashSet<String>(knownBrowsers)
+        try {
+            val pm = packageManager
+            val browserIntent = Intent(Intent.ACTION_MAIN)
+                .addCategory("android.intent.category.APP_BROWSER")
+            for (ri in pm.queryIntentActivities(browserIntent, 0)) {
+                ri.activityInfo?.packageName?.let { found.add(it) }
+            }
+            for (scheme in listOf("https", "http")) {
+                val viewIntent = Intent(
+                    Intent.ACTION_VIEW, Uri.parse("$scheme://example.com/")
+                ).addCategory(Intent.CATEGORY_BROWSABLE)
+                for (ri in pm.queryIntentActivities(viewIntent, 0)) {
+                    ri.activityInfo?.packageName?.let { found.add(it) }
+                }
+            }
+            // Launchers are never browsers for our purposes.
+            val homeIntent = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME)
+            for (ri in pm.queryIntentActivities(homeIntent, 0)) {
+                ri.activityInfo?.packageName?.let { found.remove(it) }
+            }
+        } catch (e: Exception) {
+            Prefs.recordError(this, "browserDetect", e)
+        }
+        found.removeAll(neverBrowserApps)
+        found.remove(packageName)
+        found.removeIf { it.contains("settings") || it.endsWith(".systemui") }
+        // Allowed browsers are always recognised as browsers (for the
+        // adult-website scan) even if detection somehow missed them.
+        found.addAll(Prefs.ALLOWED_BROWSERS.keys)
+        cachedBrowsers = found
+        lastBrowserRefreshAt = now
+        return found
+    }
+
+    private fun ensureBlocklistLoading() {
+        if (DomainBlocklist.isLoaded()) return
+        val now = System.currentTimeMillis()
+        if (now - lastPreloadAt < 60_000L) return
+        lastPreloadAt = now
+        DomainBlocklist.preload(this)
+    }
+
+    /**
+     * Returns the matched domain/keyword, or null. Address-bar text is
+     * checked first (most reliable), then the full window text. The domain
+     * blocklist needs a host-shaped string, so ordinary page words do not
+     * match it; built-in keywords match on word boundaries.
+     */
+    private fun adultHit(
+        address: String,
+        text: String,
+        userKeywords: Set<String>,
+        builtInKeywords: Boolean,
+        domainList: Boolean
+    ): String? {
+        if (domainList) {
+            DomainBlocklist.findBlockedInText(address)?.let { return it }
+            DomainBlocklist.findBlockedInText(text)?.let { return it }
+        }
+        for (kw in userKeywords) {
+            val k = kw.trim().lowercase()
+            if (k.length >= 2 && (address.contains(k) || text.contains(k))) {
+                return kw.trim()
+            }
+        }
+        if (builtInKeywords) {
+            for ((kw, regex) in adultKeywordRegexes) {
+                if (regex.containsMatchIn(address) || regex.containsMatchIn(text)) {
+                    return kw
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Image/Video search detection. Primary signals are URL parameters and
+     * paths in the address bar (tbm=isch, udm=2, /images/search, ...),
+     * which only appear on an actual image/video results page. We do NOT
+     * block on the mere presence of "Images"/"Videos" tabs, because normal
+     * search results pages show those tabs too; text-only phrases must be
+     * explicit ("google images", "image search", ...).
+     */
+    private fun isImageVideoSearch(address: String, text: String): Boolean {
+        val urlMarkers = listOf(
+            "tbm=isch", "tbm=vid", "tbm=video", "udm=2", "udm=7",
+            "ia=images", "iax=images", "ia=videos", "iax=videos",
+            "cat=images", "cat=video", "cat=videos",
+            "t=images", "t=videos",
+            "/images/search", "/videos/search", "/search/images",
+            "/search/videos", "images.google.", "bing.com/images",
+            "bing.com/videos", "yandex.com/images", "yandex.ru/images",
+            "yandex.com/video", "search.brave.com/images",
+            "search.brave.com/videos", "ecosia.org/images",
+            "ecosia.org/videos", "duckduckgo.com/?q=", // combined below
+            "google.com/searchbyimage", "lens.google."
+        )
+        for (m in urlMarkers) {
+            if (m == "duckduckgo.com/?q=") continue // needs ia= marker, above
+            if (address.contains(m)) return true
+        }
+        // Search-engine context in the address bar + explicit phrase in text.
+        val engineContext = address.contains("google.") ||
+            address.contains("bing.com") || address.contains("duckduckgo") ||
+            address.contains("yandex") || address.contains("brave.com") ||
+            address.contains("ecosia") || address.contains("startpage") ||
+            address.contains("qwant")
+        if (engineContext) {
+            val phrases = listOf(
+                "google images", "bing images", "image search",
+                "video search", "search images", "search videos"
+            )
+            if (phrases.any { text.contains(it) }) return true
+        }
+        return false
+    }
+
+    // ------------------------------------------------------------------
+    // In-app browser (Custom Tab / WebView inside watched apps)
+    // ------------------------------------------------------------------
+
+    /**
+     * True when the window class looks like an in-app web screen. Normal
+     * host-app screens (feed, chat list, profile) do not contain these
+     * markers; note "fb4a" alone is NOT a marker because almost every
+     * Facebook class contains it — it must combine with a web marker.
+     */
+    private fun isInAppWebClass(cls: String): Boolean {
+        if (cls.isEmpty()) return false
+        val strong = listOf(
+            "customtab", "customtabs", "webview", "litebrowser",
+            "inappbrowser", "in_app_browser", "browseractivity",
+            "webactivity", "webviewactivity", "instantviewactivity",
+            "com.facebook.browser", "orca.browser", "telegram.ui.webview",
+            "browserlite", "chromecustomtab", "safebrowsing"
+        )
+        if (strong.any { cls.contains(it) }) return true
+        if (cls.contains("fb4a") &&
+            (cls.contains("browser") || cls.contains("webview") ||
+                cls.contains("lite"))
+        ) return true
+        if (cls.contains("inapp") && cls.contains("web")) return true
+        return false
+    }
+
+    // ------------------------------------------------------------------
+    // Telegram + Reels/Shorts
+    // ------------------------------------------------------------------
+
+    /**
+     * Telegram filter: user keywords + built-in adult keywords anywhere in
+     * the visible text (chat, search results, group/channel previews).
+     * Search and join screens get no weaker treatment — a keyword in a
+     * search field, a "join group/channel" preview, or a chat all block.
+     * The class/text context is checked so the reason stays meaningful,
+     * but the keyword itself is the trigger, as in v1.2.1.
+     */
+    private fun telegramHit(cls: String, text: String, userKeywords: Set<String>): String? {
+        val inSearchOrJoin = cls.contains("search") || text.contains("search") ||
+            text.contains("join group") || text.contains("join channel") ||
+            text.contains("join")
+        // Keyword scan runs regardless of context; context only documents
+        // that search/join screens are covered too.
+        val hit = adultHit(
+            address = "",
+            text = text,
+            userKeywords = userKeywords,
+            builtInKeywords = true,
+            domainList = true
+        )
+        if (hit != null) return hit
+        if (inSearchOrJoin) {
+            // Nothing extra: a clean search/join screen stays usable.
+            return null
+        }
+        return null
+    }
+
+    private fun reelsEnabledFor(pkg: String): Boolean = when {
+        facebookApps.contains(pkg) -> Prefs.fbReelsEnabled(this)
+        instagramApps.contains(pkg) -> Prefs.igReelsEnabled(this)
+        youtubeApps.contains(pkg) -> Prefs.ytShortsEnabled(this)
+        else -> false
+    }
+
     private fun isReelsSection(pkg: String, cls: String, text: String): Boolean {
+        // Strong class markers (activity/fragment names). View ids are part
+        // of the collected text, so id markers land in `text`.
+        if (youtubeApps.contains(pkg) &&
+            (cls.contains("reel") || cls.contains("shorts"))
+        ) return true
+        if (instagramApps.contains(pkg) &&
+            (cls.contains("clips") || cls.contains("reel"))
+        ) return true
+        if (facebookApps.contains(pkg) &&
+            (cls.contains("reels") || cls.contains("immersive") ||
+                cls.contains("clips"))
+        ) return true
+
         val idMarkers = listOf("reel", "clips", "shorts", "short_video", "immersive")
         if (idMarkers.any { cls.contains(it) || text.contains(it) } &&
             (text.contains("reels") || text.contains("shorts") ||
@@ -168,39 +772,9 @@ class GuardAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun isOurSettingsPage(event: AccessibilityEvent, pkg: String, className: String): Boolean {
-        val settingsLike = pkg.contains("settings") || pkg.contains("coloros") ||
-            pkg.contains("oplus") || pkg == "com.miui.securitycenter" ||
-            pkg.contains("securitycenter") || pkg.contains("safecenter")
-        if (!settingsLike) return false
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-        ) return false
-        val now = System.currentTimeMillis()
-        if (now - lastSettingsCheckAt < 800L) return false
-        lastSettingsCheckAt = now
-        val root = rootInActiveWindow ?: return false
-        val text = collectText(root, 0).lowercase()
-        if (!text.contains("clarity guard") && !text.contains(packageName)) return false
-        val cls = className.lowercase()
-        val classMarkers = listOf(
-            "installedappdetails", "appinfo", "uninstall", "deviceadmin",
-            "accessibility", "appops"
-        )
-        if (classMarkers.any { cls.contains(it) }) return true
-        val keywords = listOf(
-            "uninstall", "force stop", "app info", "device admin",
-            "deactivate", "use clarity guard", "আনইনস্টল", "বন্ধ করুন"
-        )
-        return keywords.any { text.contains(it) }
-    }
-
-    private fun reelsEnabledFor(pkg: String): Boolean = when {
-        facebookApps.contains(pkg) -> Prefs.fbReelsEnabled(this)
-        instagramApps.contains(pkg) -> Prefs.igReelsEnabled(this)
-        youtubeApps.contains(pkg) -> Prefs.ytShortsEnabled(this)
-        else -> false
-    }
+    // ------------------------------------------------------------------
+    // Screen time, power menu
+    // ------------------------------------------------------------------
 
     private fun screenLimitExceeded(pkg: String, limitMinutes: Int): Boolean {
         val now = System.currentTimeMillis()
@@ -217,39 +791,154 @@ class GuardAccessibilityService : AccessibilityService() {
         return exceeded
     }
 
-    private fun isPowerMenu(event: AccessibilityEvent, pkg: String, className: String): Boolean {
+    private fun isPowerMenu(pkg: String, cls: String, isWindowState: Boolean): Boolean {
         val systemUi = pkg == "com.android.systemui" || pkg == "android" ||
             pkg.endsWith(".systemui") || pkg.contains("globalactions") ||
             pkg.contains("coloros") || pkg.contains("oplus")
         if (!systemUi) return false
-        val cls = className.lowercase()
         val classMarkers = listOf(
             "globalactions", "powermenu", "powerdialog", "poweroff",
             "shutdowndialog", "restartdialog", "poweroptions", "shutdown",
             "colorospower", "opluspower", "powermenuactivity"
         )
         if (classMarkers.any { cls.contains(it) }) return true
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return false
-        val root = rootInActiveWindow ?: return false
-        val text = collectText(root, 0).lowercase()
+        if (!isWindowState) return false
+        val wt = windowText() ?: return false
+        val text = wt.full
+        // Bengali entries are detection markers only, not UI text.
         if (text.contains("power off") || text.contains("পাওয়ার অফ")) return true
-        val textMarkers = listOf("restart", "emergency", "বন্ধ করুন", "রিস্টার্ট", "জরুরি", "power", "shutdown")
+        val textMarkers = listOf(
+            "restart", "emergency", "বন্ধ করুন", "রিস্টার্ট", "জরুরি",
+            "power", "shutdown"
+        )
         return textMarkers.count { text.contains(it) } >= 2
     }
 
-    private fun collectText(node: AccessibilityNodeInfo?, depth: Int): String {
-        if (node == null || depth > 10) return ""
-        val sb = StringBuilder()
-        node.text?.let { sb.append(it).append(' ') }
-        node.contentDescription?.let { sb.append(it).append(' ') }
-        node.viewIdResourceName?.let { sb.append(it).append(' ') }
-        val count = minOf(node.childCount, 60)
-        for (i in 0 until count) {
-            sb.append(collectText(node.getChild(i), depth + 1))
-            if (sb.length > 8000) break
-        }
-        return sb.toString()
+    // ------------------------------------------------------------------
+    // Text collection + scan throttling
+    // ------------------------------------------------------------------
+
+    private fun windowText(): WindowText? {
+        if (windowTextTried) return cachedWindowText
+        windowTextTried = true
+        val root = rootInActiveWindow ?: return null
+        val full = StringBuilder()
+        val address = StringBuilder()
+        val visible = intArrayOf(0)
+        collectText(root, 0, full, address, visible)
+        val wt = WindowText(
+            full = full.toString().lowercase(),
+            address = address.toString().lowercase(),
+            visibleLength = visible[0]
+        )
+        cachedWindowText = wt
+        return wt
     }
+
+    /**
+     * Collects window text with caps (depth, children, total length) so a
+     * huge hierarchy cannot jank the main thread. Address-bar-like nodes
+     * (view id contains url/address/omnibox/location, or a focused editable
+     * field) are also copied into the address bucket, which the website
+     * checks examine first.
+     */
+    private fun collectText(
+        node: AccessibilityNodeInfo?,
+        depth: Int,
+        full: StringBuilder,
+        address: StringBuilder,
+        visible: IntArray
+    ) {
+        if (node == null || depth > 12 || full.length > 12_000) return
+        val nodeText = node.text?.toString()
+        val desc = node.contentDescription?.toString()
+        val viewId = node.viewIdResourceName?.lowercase() ?: ""
+        if (!nodeText.isNullOrEmpty()) {
+            full.append(nodeText).append(' ')
+            visible[0] += nodeText.length
+        }
+        if (!desc.isNullOrEmpty()) {
+            full.append(desc).append(' ')
+            visible[0] += desc.length
+        }
+        if (viewId.isNotEmpty()) {
+            full.append(viewId).append(' ')
+        }
+        val addressLike = viewId.contains("url") || viewId.contains("address") ||
+            viewId.contains("omnibox") || viewId.contains("location_bar") ||
+            viewId.contains("search_box") ||
+            (node.isFocused && node.isEditable)
+        if (addressLike && address.length < 2_000) {
+            if (!nodeText.isNullOrEmpty()) address.append(nodeText).append(' ')
+            if (!desc.isNullOrEmpty()) address.append(desc).append(' ')
+        }
+        val count = minOf(node.childCount, 80)
+        for (i in 0 until count) {
+            val child = node.getChild(i)
+            if (child != null) {
+                collectText(child, depth + 1, full, address, visible)
+                try {
+                    @Suppress("DEPRECATION")
+                    child.recycle()
+                } catch (e: Exception) {
+                    // Recycling is best-effort on newer Android versions.
+                }
+            }
+            if (full.length > 12_000) break
+        }
+    }
+
+    /**
+     * True if this scan should be skipped because the same category/package
+     * was scanned very recently. Window-state changes and forced re-checks
+     * always scan. A skipped scan schedules a single delayed re-check of
+     * the foreground window so the final state of a page is not missed.
+     */
+    private fun scanThrottled(
+        key: String,
+        intervalMs: Long,
+        isWindowState: Boolean,
+        force: Boolean,
+        pkg: String
+    ): Boolean {
+        val now = System.currentTimeMillis()
+        if (isWindowState || force) {
+            lastScanAt[key] = now
+            return false
+        }
+        val last = lastScanAt[key] ?: 0L
+        if (now - last < intervalMs) {
+            scheduleRecheck(pkg)
+            return true
+        }
+        lastScanAt[key] = now
+        return false
+    }
+
+    private fun scheduleRecheck(pkg: String) {
+        if (!pendingRechecks.add(pkg)) return
+        handler.postDelayed({
+            pendingRechecks.remove(pkg)
+            try {
+                val root = rootInActiveWindow
+                if (root != null && root.packageName?.toString() == pkg) {
+                    evaluate(
+                        pkg,
+                        root.className?.toString() ?: "",
+                        isWindowState = false,
+                        isContentChange = true,
+                        force = true
+                    )
+                }
+            } catch (e: Exception) {
+                Prefs.recordError(this, "recheck", e)
+            }
+        }, 850L)
+    }
+
+    // ------------------------------------------------------------------
+    // Blocking (HOME first, then overlay, else block activity) — v1.2.1
+    // ------------------------------------------------------------------
 
     /**
      * Blocking that cannot silently fail: HOME first (exits the blocked app
@@ -257,6 +946,59 @@ class GuardAccessibilityService : AccessibilityService() {
      * block activity. Previously only startActivity was used, which Android
      * background-launch restrictions can drop without any error.
      */
+
+    /** Safety essentials that Danger Lock must never block. */
+    private fun isDangerEssential(pkg: String): Boolean {
+        if (pkg == packageName) return true
+        if (pkg == "com.android.systemui") return true
+        if (isSettingsLike(pkg)) return true // management pages blocked above
+        val essentials = setOf(
+            "com.android.dialer", "com.google.android.dialer",
+            "com.android.phone", "com.android.server.telecom",
+            "com.android.emergency", "com.android.contacts",
+            "com.coloros.dialer", "com.oplus.dialer",
+            "com.android.inputmethod.latin",
+            "com.google.android.inputmethod.latin",
+            "com.touchtype.swiftkey", "com.samsung.android.honeyboard"
+        )
+        if (essentials.contains(pkg)) return true
+        if (Prefs.dangerAllowSms(this) && (pkg == "com.android.mms" ||
+                pkg == "com.google.android.apps.messaging" ||
+                pkg == "com.coloros.mms" || pkg == "com.oplus.mms")
+        ) return true
+        // Default launcher / dialer / SMS / IME resolved live (cached 60s).
+        val now = System.currentTimeMillis()
+        if (now - dangerEssentialCacheAt > 60_000L) {
+            dangerEssentialCacheAt = now
+            val resolved = HashSet<String>()
+            try {
+                val pm = packageManager
+                val home = Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+                pm.resolveActivity(home, 0)?.activityInfo?.packageName
+                    ?.let { resolved.add(it) }
+                val dial = Intent(Intent.ACTION_DIAL)
+                pm.resolveActivity(dial, 0)?.activityInfo?.packageName
+                    ?.let { resolved.add(it) }
+                if (Prefs.dangerAllowSms(this)) {
+                    val sms = Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_APP_MESSAGING)
+                    pm.resolveActivity(sms, 0)?.activityInfo?.packageName
+                        ?.let { resolved.add(it) }
+                }
+                val ime = android.provider.Settings.Secure.getString(
+                    contentResolver,
+                    android.provider.Settings.Secure.DEFAULT_INPUT_METHOD
+                )
+                ime?.substringBefore("/")?.let { resolved.add(it) }
+            } catch (e: Exception) {
+                Prefs.recordError(this, "dangerEssential", e)
+            }
+            dangerEssentialCache = resolved
+        }
+        return dangerEssentialCache.contains(pkg)
+    }
+
     private fun block(reason: String, pkg: String, message: String) {
         val now = System.currentTimeMillis()
         val key = reason + pkg
@@ -287,7 +1029,7 @@ class GuardAccessibilityService : AccessibilityService() {
             removeOverlay()
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             val view = TextView(this)
-            view.text = "Clarity Guard\n\n$message\n\n(বন্ধ করতে tap করো)"
+            view.text = "Clarity Guard\n\n$message\n\n(Tap to close)"
             view.setTextColor(Color.WHITE)
             view.textSize = 20f
             view.gravity = Gravity.CENTER

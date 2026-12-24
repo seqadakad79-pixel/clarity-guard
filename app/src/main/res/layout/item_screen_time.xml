@@ -72,7 +72,7 @@
         android:paddingTop="6dp"
         android:paddingRight="14dp"
         android:paddingBottom="6dp"
-        android:text="সীমা নেই"
+        android:text="No limit"
         android:textColor="@color/guard_blue"
         android:textSize="14sp"
         android:textStyle="bold" />

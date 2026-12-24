@@ -21,8 +21,12 @@ import androidx.appcompat.app.AppCompatActivity
 
 /**
  * Lists the launchable apps installed on the device (real icon + name) and
- * lets the user block/unblock each one with a switch. Blocked apps are shown
+ * lets the user toggle each one with a switch. Selected apps are shown
  * first, then the rest alphabetically.
+ *
+ * Modes (intent extra "mode"): absent = App Block list, "schedule" =
+ * Schedule Block list, "danger" = Danger Lock allowed-apps whitelist
+ * (toggles bind to [Prefs.dangerWhitelist] instead of the blocklist).
  */
 class AppPickerActivity : AppCompatActivity() {
 
@@ -42,21 +46,36 @@ class AppPickerActivity : AppCompatActivity() {
     private var shownApps: List<AppItem> = emptyList()
     private var query: String = ""
     private var scheduleMode: Boolean = false
+    private var dangerMode: Boolean = false
 
-    private fun currentSet(): MutableSet<String> =
-        if (scheduleMode) Prefs.schedulePackages(this) else Prefs.blockedPackages(this)
+    private fun currentSet(): MutableSet<String> = when {
+        dangerMode -> Prefs.dangerWhitelist(this)
+        scheduleMode -> Prefs.schedulePackages(this)
+        else -> Prefs.blockedPackages(this)
+    }
 
     private fun saveSet(set: Set<String>) {
-        if (scheduleMode) Prefs.setSchedulePackages(this, set)
-        else Prefs.setBlockedPackages(this, set)
+        when {
+            dangerMode -> Prefs.setDangerWhitelist(this, set)
+            scheduleMode -> Prefs.setSchedulePackages(this, set)
+            else -> Prefs.setBlockedPackages(this, set)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_app_picker)
+        ThemeColors.applyAccent(this)
 
         scheduleMode = intent.getStringExtra("mode") == "schedule"
-        if (scheduleMode) title = "Schedule-এর app বেছে নাও"
+        dangerMode = intent.getStringExtra("mode") == "danger"
+        val headerTitle = when {
+            dangerMode -> "Select Allowed Apps"
+            scheduleMode -> "Choose schedule apps"
+            else -> "Choose apps to block"
+        }
+        title = headerTitle
+        findViewById<TextView>(R.id.tvPickerTitle).text = headerTitle
         tvCount = findViewById(R.id.tvPickerCount)
         progress = findViewById(R.id.progressLoading)
         listView = findViewById(R.id.listApps)
@@ -146,8 +165,12 @@ class AppPickerActivity : AppCompatActivity() {
     }
 
     private fun updateCount() {
-        val blockedCount = allApps.count { it.blocked }
-        tvCount.text = "মোট ${allApps.size}টি app • ব্লক করা: ${blockedCount}টি"
+        val selectedCount = allApps.count { it.blocked }
+        tvCount.text = when {
+            dangerMode -> "${allApps.size} apps - $selectedCount allowed"
+            scheduleMode -> "${allApps.size} apps - $selectedCount selected"
+            else -> "${allApps.size} apps - $selectedCount blocked"
+        }
     }
 
     private fun setBlocked(item: AppItem, blocked: Boolean) {
@@ -156,11 +179,21 @@ class AppPickerActivity : AppCompatActivity() {
         if (blocked) set.add(item.packageName) else set.remove(item.packageName)
         saveSet(set)
         updateCount()
-        Toast.makeText(
-            this,
-            if (blocked) "${item.label} ব্লক হলো" else "${item.label} ব্লক উঠল",
-            Toast.LENGTH_SHORT
-        ).show()
+        val message = when {
+            dangerMode && blocked -> "${item.label} allowed in Danger Lock"
+            dangerMode -> "${item.label} removed from allowed apps"
+            scheduleMode && blocked -> "${item.label} selected"
+            scheduleMode -> "${item.label} removed"
+            blocked -> "${item.label} blocked"
+            else -> "${item.label} unblocked"
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun rowBackground(selected: Boolean): Int = when {
+        !selected -> R.drawable.bg_row_normal
+        dangerMode -> R.drawable.bg_row_allowed
+        else -> R.drawable.bg_row_blocked
     }
 
     private class Holder(
@@ -204,20 +237,16 @@ class AppPickerActivity : AppCompatActivity() {
             } else {
                 holder.icon.setImageResource(R.drawable.ic_shield)
             }
-            holder.root.setBackgroundResource(
-                if (item.blocked) R.drawable.bg_row_blocked else R.drawable.bg_row_normal
-            )
+            holder.root.setBackgroundResource(rowBackground(item.blocked))
             // Detach the listener before setting state so recycled rows do not
             // fire a change for the wrong app.
+            ThemeColors.applySwitch(holder.switch, ThemeColors.palette(this@AppPickerActivity))
             holder.switch.setOnCheckedChangeListener(null)
             holder.switch.isChecked = item.blocked
             holder.switch.setOnCheckedChangeListener { _, checked ->
                 if (checked != item.blocked) {
                     setBlocked(item, checked)
-                    holder.root.setBackgroundResource(
-                        if (item.blocked) R.drawable.bg_row_blocked
-                        else R.drawable.bg_row_normal
-                    )
+                    holder.root.setBackgroundResource(rowBackground(item.blocked))
                 }
             }
             return view

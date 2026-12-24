@@ -45,7 +45,7 @@
         <activity
             android:name=".AppPickerActivity"
             android:exported="false"
-            android:label="App বেছে ব্লক করো" />
+            android:label="Select Apps" />
 
         <activity
             android:name=".ScheduleActivity"
@@ -55,13 +55,20 @@
         <activity
             android:name=".ScreenTimeActivity"
             android:exported="false"
-            android:label="অ্যাপ স্ক্রিন টাইম" />
+            android:label="Screen Time" />
 
         <activity
             android:name=".FocusLockActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:label="Focus Lock"
+            android:theme="@style/Theme.ClarityGuard.Block" />
+
+        <activity
+            android:name=".DangerLockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Danger Lock"
             android:theme="@style/Theme.ClarityGuard.Block" />
 
         <activity
@@ -112,6 +119,7 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="com.clarityguard.app.RESTORE_ICON" />
                 <action android:name="com.clarityguard.app.WATCHDOG" />
+                <action android:name="com.clarityguard.app.AUTO_LOCK" />
             </intent-filter>
         </receiver>
 

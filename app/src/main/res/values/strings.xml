@@ -4,7 +4,8 @@
     <string name="accessibility_service_label">Clarity Guard Protection</string>
     <string name="accessibility_service_description">Blocks distracting apps, reels, shorts and websites you choose.</string>
     <string name="device_admin_description">Prevents uninstalling Clarity Guard without your PIN.</string>
-    <string name="blocked_title">ব্লক করা হয়েছে</string>
-    <string name="blocked_message">Clarity Guard এই content ব্লক করেছে। মনোযোগ ধরে রাখো।</string>
-    <string name="go_home">হোমে যাও</string>
+    <string name="blocked_title">Blocked</string>
+    <string name="blocked_slogan">Stay Focus Your Goal</string>
+    <string name="blocked_message">Clarity Guard blocked this content to protect your focus.</string>
+    <string name="go_home">Go Home</string>
 </resources>

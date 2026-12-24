@@ -1,5 +1,7 @@
 package com.clarityguard.app
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -25,6 +27,7 @@ class FocusLockActivity : AppCompatActivity() {
     private lateinit var btnCancel: Button
     private val handler = Handler(Looper.getMainLooper())
     private var selectedMinutes: Long = 25L
+    private var ringAnimator: ObjectAnimator? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -38,6 +41,7 @@ class FocusLockActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_focus_lock)
+        ThemeColors.applyAccent(this)
 
         tvCountdown = findViewById(R.id.tvCountdown)
         tvDuration = findViewById(R.id.tvDurationLabel)
@@ -70,9 +74,25 @@ class FocusLockActivity : AppCompatActivity() {
         super.onResume()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
+        startRingPulse()
+    }
+
+    /** Gentle breathing pulse on the timer ring; cancelled in onPause. */
+    private fun startRingPulse() {
+        val ring = findViewById<android.view.View>(R.id.focusRingContainer) ?: return
+        ringAnimator?.cancel()
+        ringAnimator = ObjectAnimator.ofFloat(ring, android.view.View.SCALE_X, 1f, 1.03f).apply {
+            duration = 2200L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            addUpdateListener { ring.scaleY = it.animatedValue as Float }
+            start()
+        }
     }
 
     override fun onPause() {
+        ringAnimator?.cancel()
+        ringAnimator = null
         super.onPause()
         handler.removeCallbacks(ticker)
     }
@@ -81,20 +101,21 @@ class FocusLockActivity : AppCompatActivity() {
         selectedMinutes = minutes
         tvCountdown.text = formatRemaining(minutes * 60_000L)
         tvDuration.text = "$minutes Minutes"
-        Toast.makeText(this, "$minutes মিনিট বেছে নেওয়া হয়েছে", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "$minutes minutes selected", Toast.LENGTH_SHORT).show()
     }
 
     private fun startFocus(minutes: Long) {
         Prefs.setFocusEnd(this, System.currentTimeMillis() + minutes * 60_000L)
         Prefs.setProtectionEnabled(this, true)
-        Toast.makeText(this, "Focus Lock শুরু: $minutes মিনিট", Toast.LENGTH_SHORT).show()
+        Prefs.recordFocusSession(this, minutes)
+        Toast.makeText(this, "Focus Lock started: $minutes minutes", Toast.LENGTH_SHORT).show()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
     }
 
     private fun cancelFocus() {
         Prefs.setFocusEnd(this, 0L)
-        Toast.makeText(this, "Focus Lock বন্ধ হলো", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Focus Lock cancelled", Toast.LENGTH_SHORT).show()
         updateCountdown()
     }
 
@@ -104,17 +125,17 @@ class FocusLockActivity : AppCompatActivity() {
             android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
         input.hint = "PIN"
         AlertDialog.Builder(this)
-            .setTitle("PIN দাও")
-            .setMessage("Focus Lock বন্ধ করতে PIN লাগবে।")
+            .setTitle("Enter PIN")
+            .setMessage("Your PIN is required to cancel Focus Lock.")
             .setView(input)
-            .setPositiveButton("ঠিক আছে") { _, _ ->
+            .setPositiveButton("Confirm") { _, _ ->
                 if (Prefs.verifyPin(this, input.text.toString())) {
                     onOk()
                 } else {
-                    Toast.makeText(this, "ভুল PIN", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Incorrect PIN", Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("বাতিল", null)
+            .setNegativeButton("Cancel", null)
             .show()
     }
 
@@ -123,7 +144,7 @@ class FocusLockActivity : AppCompatActivity() {
         if (remaining > 0) {
             tvCountdown.text = formatRemaining(remaining)
             val totalMinutes = (remaining + 59_999L) / 60_000L
-            tvDuration.text = "$totalMinutes Minutes বাকি"
+            tvDuration.text = "$totalMinutes minutes left"
             setupContainer.visibility = View.GONE
             btnCancel.visibility = View.VISIBLE
         } else {

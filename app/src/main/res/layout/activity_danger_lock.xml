@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/dangerRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_danger_gradient">
+
+    <!-- Floating translucent orbs, matching the block screen -->
+    <View android:id="@+id/dangerOrbTop"
+        android:layout_width="260dp" android:layout_height="260dp"
+        android:layout_gravity="top|end" android:layout_marginTop="-80dp"
+        android:layout_marginRight="-80dp" android:alpha="0.5"
+        android:background="@drawable/bg_orb" />
+    <View android:id="@+id/dangerOrbBottom"
+        android:layout_width="300dp" android:layout_height="300dp"
+        android:layout_gravity="bottom|start" android:layout_marginLeft="-110dp"
+        android:layout_marginBottom="-110dp" android:alpha="0.4"
+        android:background="@drawable/bg_orb" />
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center_horizontal" android:orientation="vertical"
+        android:paddingLeft="24dp" android:paddingTop="28dp"
+        android:paddingRight="24dp" android:paddingBottom="24dp">
+
+        <ImageView android:id="@+id/ivDangerShield"
+            android:layout_width="76dp" android:layout_height="76dp"
+            android:background="@drawable/bg_pill_translucent"
+            android:contentDescription="Danger Lock"
+            android:elevation="8dp" android:padding="16dp"
+            android:src="@drawable/ic_danger" />
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:text="Danger Lock"
+            android:textColor="@color/white" android:textSize="30sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_pill_translucent"
+            android:letterSpacing="0.06"
+            android:paddingLeft="16dp" android:paddingTop="7dp"
+            android:paddingRight="16dp" android:paddingBottom="7dp"
+            android:text="Stay Focus Your Goal" android:textColor="#FFCDD2"
+            android:textSize="16sp" android:textStyle="bold" />
+
+        <TextView android:id="@+id/tvDangerCountdown"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="18dp" android:text="00:00"
+            android:textColor="@color/white" android:textSize="52sp"
+            android:textStyle="bold" />
+
+        <TextView android:id="@+id/tvDangerState"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center" android:lineSpacingMultiplier="1.35"
+            android:text="Danger Lock is active. Only selected apps are allowed."
+            android:textColor="#F3D9DC" android:textSize="15sp" />
+
+        <TextView android:id="@+id/tvDangerAllowedLabel"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="22dp" android:letterSpacing="0.1"
+            android:text="ALLOWED APPS" android:textColor="#FFAB91"
+            android:textSize="12sp" android:textStyle="bold" />
+
+        <GridView android:id="@+id/gridDangerApps"
+            android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_marginTop="10dp" android:layout_weight="1"
+            android:clipToPadding="false" android:horizontalSpacing="10dp"
+            android:numColumns="4" android:paddingBottom="8dp"
+            android:stretchMode="columnWidth" android:verticalSpacing="10dp" />
+
+        <TextView android:id="@+id/tvDangerEmpty"
+            android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_marginTop="10dp" android:layout_weight="1"
+            android:gravity="center" android:lineSpacingMultiplier="1.4"
+            android:paddingLeft="16dp" android:paddingRight="16dp"
+            android:text="No apps were selected. Only essentials such as Phone and the keyboard will work until Danger Lock ends or you exit with your PIN."
+            android:textColor="#F3D9DC" android:textSize="15sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:gravity="center"
+            android:text="Phone, keyboard and other essentials always work."
+            android:textColor="#C9A7AB" android:textSize="13sp" />
+
+        <Button android:id="@+id/btnExitDanger" style="@style/GuardRedButton"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:text="Exit with PIN" />
+
+        <Button android:id="@+id/btnCloseDanger" style="@style/GuardSoftButton"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_pill_translucent"
+            android:text="Close" android:textColor="@color/white"
+            android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

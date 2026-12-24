@@ -30,6 +30,7 @@ class ScheduleActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_schedule)
+        ThemeColors.applyAccent(this)
 
         tvStart = findViewById(R.id.tvStartTime)
         tvEnd = findViewById(R.id.tvEndTime)
@@ -64,7 +65,7 @@ class ScheduleActivity : AppCompatActivity() {
             if (checked && !Prefs.powerOffBlock(this)) {
                 Toast.makeText(
                     this,
-                    "Power Off ব্লক আগে মূল screen থেকে চালু করো (PIN লাগবে)",
+                    "Turn on Power Off Block first from the Block tab (PIN required)",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -85,7 +86,7 @@ class ScheduleActivity : AppCompatActivity() {
             switchMain.isChecked = true
             Toast.makeText(
                 this,
-                "Block Now সক্রিয় — আগামী ৬০ মিনিট schedule app ব্লক থাকবে",
+                "Block Now is active - schedule apps stay blocked for 60 minutes",
                 Toast.LENGTH_LONG
             ).show()
             refresh()
@@ -128,9 +129,9 @@ class ScheduleActivity : AppCompatActivity() {
         tvStart.text = formatTime(start)
         tvEnd.text = formatTime(end)
         val state = when {
-            !Prefs.scheduleEnabled(this) -> "Schedule বন্ধ আছে"
-            Prefs.inScheduleWindow(this) -> "এখন ব্লক সক্রিয় "
-            else -> "এখন ব্লক সক্রিয় নয়"
+            !Prefs.scheduleEnabled(this) -> "Schedule is off"
+            Prefs.inScheduleWindow(this) -> "Blocking now"
+            else -> "Not blocking now"
         }
         tvSummary.text = "Start: ${formatTime(start)}   End: ${formatTime(end)}\n$state"
 
@@ -153,7 +154,7 @@ class ScheduleActivity : AppCompatActivity() {
                 val set = Prefs.schedulePackages(this)
                 set.remove(pkg)
                 Prefs.setSchedulePackages(this, set)
-                Toast.makeText(this, "$label ব্লক উঠল", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "$label removed from schedule", Toast.LENGTH_SHORT).show()
                 refresh()
             }
             container.addView(row)

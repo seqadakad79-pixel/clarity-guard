@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_danger_app_cell"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingLeft="6dp" android:paddingTop="12dp"
+    android:paddingRight="6dp" android:paddingBottom="12dp">
+
+    <ImageView android:id="@+id/imgDangerIcon"
+        android:layout_width="54dp" android:layout_height="54dp"
+        android:contentDescription="App icon" />
+
+    <TextView android:id="@+id/tvDangerAppName"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="7dp" android:ellipsize="end"
+        android:gravity="center" android:maxLines="2"
+        android:textColor="@color/white" android:textSize="12sp" />
+</LinearLayout>
