@@ -39,7 +39,13 @@ class BootReceiver : BroadcastReceiver() {
                     }
                 }
             }
+            // After a flat-battery shutdown + charge + boot, Danger/Focus
+            // end timestamps are still in prefs: icon, status bar and
+            // alarms restore immediately; the accessibility service and
+            // home launcher re-enforce until the timer ends. If the
+            // timer expired while off, everything restores to normal.
             Prefs.applyLauncherVisibility(context)
+            Prefs.applyDeviceOwnerState(context)
             Prefs.rearmFocusAlarm(context)
             Prefs.scheduleWatchdog(context)
             Prefs.rearmAutoLock(context)

@@ -127,6 +127,7 @@ class GuardAccessibilityService : AccessibilityService() {
     private val pendingRechecks = HashSet<String>()
     private var lastForegroundPkg = ""
     private var lastForegroundCheckAt = 0L
+    private var lastShadeCollapseAt = 0L
 
     private var cachedBrowsers: Set<String>? = null
     private var lastBrowserRefreshAt = 0L
@@ -218,6 +219,23 @@ class GuardAccessibilityService : AccessibilityService() {
         val protection = Prefs.isProtectionEnabled(this)
         val focus = Prefs.focusActive(this)
         val blocking = Prefs.blockingActive(this)
+        val danger = Prefs.dangerLockActive(this)
+
+        // 0) Notification shade / quick settings (v1.3.5): pulling the
+        //    top menu down during Danger/Focus reached Settings via the
+        //    gear icon. Collapse the shade the moment it expands.
+        //    EXEMPT: the system Internet panel opened from our Quick
+        //    Toggles (mobile data / Wi-Fi) — a system panel, not full
+        //    Settings — identified by panel class + panel grace.
+        if ((danger || focus) && isSystemPanel(cls)) {
+            return // Quick Toggles panel: never collapse or block it.
+        }
+        if ((danger || focus) && isShadeWindow(pkg, cls) &&
+            (isWindowState || isContentChange || force)
+        ) {
+            collapseShade(pkg, cls, if (danger) "danger" else "focus")
+            return
+        }
 
         // 1) Power-off block (own toggle/schedule, unchanged from v1.2.1).
         if (Prefs.powerOffBlockActive(this) &&
@@ -248,7 +266,19 @@ class GuardAccessibilityService : AccessibilityService() {
         // 2b) Danger Lock: ONLY whitelisted apps + safety essentials may
         //     run, like ultra super power saving mode. Active regardless
         //     of Protection/schedule until its timer ends or PIN exit.
-        if (Prefs.dangerLockActive(this) && (isWindowState || force)) {
+        if (danger && (isWindowState || force)) {
+            // Settings is fully blocked during Danger (the shade gear
+            // route included). Only the Quick Toggles system panel is
+            // exempt, handled at step 0 above; setup cannot happen
+            // during Danger, so permission pages are blocked too.
+            if (isSettingsLike(pkg)) {
+                block(
+                    "danger-settings", pkg,
+                    "Settings is blocked during Danger Lock. " +
+                        "Use Quick Toggles for mobile data and Wi-Fi."
+                )
+                return
+            }
             if (!Prefs.dangerWhitelist(this).contains(pkg) &&
                 !isDangerEssential(pkg)
             ) {
@@ -269,8 +299,8 @@ class GuardAccessibilityService : AccessibilityService() {
             Prefs.finishTestLock(
                 this,
                 "PASSED: " + pkg + " was blocked by Test Lock at " +
-                    java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
-                        .format(java.util.Date())
+                    DhakaTime.clockSeconds(System.currentTimeMillis()) +
+                        " (Dhaka)"
             )
             block("test-lock", pkg, "Test Lock works. This app was blocked.")
             return
@@ -464,6 +494,65 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private fun isLauncher(pkg: String): Boolean = launcherPackages().contains(pkg)
+
+    /**
+     * System panel windows (Internet connectivity / Wi-Fi / volume /
+     * NFC panels opened from Quick Toggles). These must never be
+     * collapsed by the shade block. Requires panel grace for settings
+     * packages so a panel-looking Settings page cannot slip through
+     * without the user tapping our toggle first.
+     */
+    private fun isSystemPanel(cls: String): Boolean {
+        if (!cls.contains("panel")) return false
+        val panelKinds = listOf(
+            "internet", "connectivity", "wifi", "volume", "nfc", "output"
+        )
+        if (!panelKinds.any { cls.contains(it) }) return false
+        return Prefs.panelGraceActive(this)
+    }
+
+    /** Notification shade / quick-settings expansion windows. */
+    private fun isShadeWindow(pkg: String, cls: String): Boolean {
+        val systemUiPkg = pkg == "com.android.systemui" ||
+            pkg.endsWith(".systemui") ||
+            pkg.contains("controlcenter") ||
+            pkg.contains("notification")
+        if (!systemUiPkg) return false
+        val markers = listOf(
+            "notificationshade", "quicksettings", "qspanel", "panelview",
+            "notificationpanel", "shade", "controlcenter", "qscontainer",
+            "quicksetting", "statusbarwindow", "expandable"
+        )
+        return markers.any { cls.contains(it) }
+    }
+
+    /**
+     * Collapse the shade immediately. BACK is the reliable route;
+     * ACTION_CLOSE_SYSTEM_DIALOGS is a guarded extra on older APIs.
+     * Throttled so event storms cannot loop. Honest limit: a normal
+     * app cannot 100% prevent the shade pull on every OEM — this is
+     * collapse-on-open, plus Settings itself is blocked in Danger.
+     */
+    private fun collapseShade(pkg: String, cls: String, mode: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastShadeCollapseAt < 800L) return
+        lastShadeCollapseAt = now
+        val backOk = performGlobalAction(GLOBAL_ACTION_BACK)
+        var closeOk = false
+        try {
+            @Suppress("DEPRECATION")
+            sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS))
+            closeOk = true
+        } catch (e: Exception) {
+            // Deprecated/blocked on newer Android; BACK already sent.
+        }
+        Prefs.recordShadeBlock(
+            this,
+            mode + " shade collapsed pkg=" + pkg + " class=" +
+                cls.take(80) + " back=" + backOk + " close=" + closeOk
+        )
+        Prefs.recordBlock(this, "shade", pkg)
+    }
 
     private fun isSettingsLike(pkg: String): Boolean {
         if (isLauncher(pkg)) return false
@@ -1074,7 +1163,7 @@ class GuardAccessibilityService : AccessibilityService() {
     private fun isDangerEssential(pkg: String): Boolean {
         if (pkg == packageName) return true
         if (pkg == "com.android.systemui") return true
-        if (isSettingsLike(pkg)) return true // management pages blocked above
+        // Settings is NOT essential in Danger (v1.3.5): blocked above.
         val essentials = setOf(
             "com.android.dialer", "com.google.android.dialer",
             "com.android.phone", "com.android.server.telecom",
@@ -1133,7 +1222,7 @@ class GuardAccessibilityService : AccessibilityService() {
         // already excluded above; a stuck foreground flag silently
         // disabled ALL blocking ("lock shows in app, no device effect").
         if (reason != "poweroff" && reason != "guest-mode" &&
-            reason != "app-protection" &&
+            reason != "app-protection" && reason != "danger-settings" &&
             (pkg == "com.android.systemui" || isLauncher(pkg) ||
                 isSettingsLike(pkg))
         ) return

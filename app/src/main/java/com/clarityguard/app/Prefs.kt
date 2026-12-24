@@ -310,8 +310,9 @@ object Prefs {
     fun focusEnd(ctx: Context): Long = prefs(ctx).getLong("focus_end", 0L)
 
     fun setFocusEnd(ctx: Context, t: Long) {
-        prefs(ctx).edit().putLong("focus_end", t).apply()
+        prefs(ctx).edit().putLong("focus_end", t).commit()
         applyLauncherVisibility(ctx)
+        applyDeviceOwnerState(ctx)
         rearmFocusAlarm(ctx)
         scheduleWatchdog(ctx)
     }
@@ -393,6 +394,17 @@ object Prefs {
                     dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_ADD_USER)
                 } else {
                     dpm.clearUserRestriction(admin, android.os.UserManager.DISALLOW_ADD_USER)
+                }
+            } catch (ignored: Exception) {
+            }
+            // Status bar / notification shade fully disabled while Danger
+            // or Focus runs (device owner only; normal installs use the
+            // accessibility collapse-on-open in the service).
+            try {
+                if (Build.VERSION.SDK_INT >= 23) {
+                    dpm.setStatusBarDisabled(
+                        admin, dangerLockActive(ctx) || focusActive(ctx)
+                    )
                 }
             } catch (ignored: Exception) {
             }
@@ -718,10 +730,14 @@ object Prefs {
         System.currentTimeMillis() < dangerLockEnd(ctx)
     fun startDangerLock(ctx: Context, minutes: Long) {
         val capped = minutes.coerceIn(1L, 24L * 60L)
+        // commit(): the end timestamp must survive an immediate shutdown
+        // (flat battery). Real time keeps counting while the phone is
+        // off, so off-time never extends the lock; boot re-enforces it.
         prefs(ctx).edit()
             .putLong("danger_end", System.currentTimeMillis() + capped * 60_000L)
-            .apply()
+            .commit()
         applyLauncherVisibility(ctx)
+        applyDeviceOwnerState(ctx)
         scheduleWatchdog(ctx)
     }
     fun dangerWhitelist(ctx: Context): MutableSet<String> =
@@ -751,6 +767,39 @@ object Prefs {
     }
     fun lastBlockAttempt(ctx: Context): String =
         prefs(ctx).getString("diag_block_attempt", "") ?: ""
+
+    // ---- Shade block diagnostics (v1.3.5) ----
+    fun recordShadeBlock(ctx: Context, detail: String) {
+        try {
+            prefs(ctx).edit()
+                .putString("diag_shade_block", detail.take(200))
+                .putLong("diag_shade_block_at", System.currentTimeMillis())
+                .putInt("diag_shade_block_count",
+                    prefs(ctx).getInt("diag_shade_block_count", 0) + 1)
+                .apply()
+        } catch (ignored: Exception) {}
+    }
+    fun lastShadeBlock(ctx: Context): String =
+        prefs(ctx).getString("diag_shade_block", "") ?: ""
+    fun lastShadeBlockAt(ctx: Context): Long =
+        prefs(ctx).getLong("diag_shade_block_at", 0L)
+    fun shadeBlockCount(ctx: Context): Int =
+        prefs(ctx).getInt("diag_shade_block_count", 0)
+
+    // ---- System panel grace (v1.3.5 Quick Toggles) ----
+    // Opening the system Internet panel (mobile data / Wi-Fi) from the
+    // Danger screen or launcher must never be collapsed by our own
+    // shade/settings block. Grace is short and only exempts panel
+    // classes; full Settings stays blocked during Danger Lock.
+    fun grantPanelGrace(ctx: Context) {
+        try {
+            prefs(ctx).edit()
+                .putLong("panel_grace_until", System.currentTimeMillis() + 120_000L)
+                .commit()
+        } catch (ignored: Exception) {}
+    }
+    fun panelGraceActive(ctx: Context): Boolean =
+        System.currentTimeMillis() < prefs(ctx).getLong("panel_grace_until", 0L)
 
     fun launcherFavorites(ctx: Context): MutableSet<String> =
         HashSet(prefs(ctx).getStringSet("launcher_favorites", emptySet()) ?: emptySet())

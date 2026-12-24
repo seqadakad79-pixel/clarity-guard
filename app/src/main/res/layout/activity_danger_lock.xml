@@ -58,6 +58,16 @@
             android:text="Danger Lock is active. Only selected apps are allowed. No exit until the timer ends."
             android:textColor="#F3D9DC" android:textSize="15sp" />
 
+        <TextView android:id="@+id/tvDangerMeta"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:gravity="center"
+            android:text="Dhaka time"
+            android:textColor="#FFCDD2" android:textSize="13sp" />
+
+        <LinearLayout android:id="@+id/dangerToggles"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="12dp" android:orientation="vertical" />
+
         <TextView android:id="@+id/tvDangerAllowedLabel"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="22dp" android:letterSpacing="0.1"

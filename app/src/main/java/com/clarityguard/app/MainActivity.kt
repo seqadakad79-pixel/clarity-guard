@@ -586,6 +586,18 @@ class MainActivity : AppCompatActivity() {
             } else {
                 ""
             }
+            val batteryPct = DhakaTime.batteryPercent(this)
+            val batteryWarning = if (batteryPct in 0..24 &&
+                !DhakaTime.isCharging(this)
+            ) {
+                "\n\nBattery is low (" + batteryPct + "%). Charge " +
+                    "your phone first. If it turns off, Danger Lock " +
+                    "resumes after restart until the timer ends - " +
+                    "off-time does not extend it."
+            } else {
+                "\n\nIf the phone turns off (flat battery), Danger " +
+                    "Lock resumes after restart until the timer ends."
+            }
             dangerConfirm(
                 "Start Danger Lock?",
                 "No exit until the timer ends.\n\n" +
@@ -594,7 +606,7 @@ class MainActivity : AppCompatActivity() {
                     "Only $allowedCount selected app(s) plus essentials " +
                     "such as Phone and the keyboard will work. " +
                     smsText + "\n\nMaximum duration is 24 hours.\n" +
-                    pinText,
+                    pinText + batteryWarning,
                 "Start Danger Lock"
             ) {
                 if (Prefs.hasPin(this)) {
@@ -1669,7 +1681,7 @@ class MainActivity : AppCompatActivity() {
         val lastEvent = Prefs.lastEventPkg(this)
         val lastEventAt = Prefs.lastEventAt(this)
         val lastError = Prefs.lastError(this)
-        val clock = SimpleDateFormat("hh:mm:ss a", Locale.US)
+        // Diagnostics times in Bangladesh time (Asia/Dhaka).
         findViewById<TextView>(R.id.tvDiagnostics).text = buildString {
             appendLine(
                 "Accessibility service last active: " +
@@ -1687,7 +1699,10 @@ class MainActivity : AppCompatActivity() {
                     else "$lastEvent (${ageText(lastEventAt)})"
             )
             if (lastEventAt > 0L) {
-                appendLine("Last event time: " + clock.format(Date(lastEventAt)))
+                appendLine(
+                    "Last event time: " + DhakaTime.clock(lastEventAt) +
+                        " (Dhaka)"
+                )
             }
             appendLine("Last block: " + if (lastBlock.isEmpty()) "none yet" else lastBlock)
             if (lastError.isNotEmpty()) appendLine("Last error: $lastError")
@@ -1703,6 +1718,14 @@ class MainActivity : AppCompatActivity() {
                 appendLine(
                     "Last Settings-page decision: $settingsDecision (" +
                         ageText(Prefs.lastSettingsDecisionAt(this@MainActivity)) + ")"
+                )
+            }
+            val shade = Prefs.lastShadeBlock(this@MainActivity)
+            if (shade.isNotEmpty()) {
+                appendLine(
+                    "Shade blocks: " + Prefs.shadeBlockCount(this@MainActivity) +
+                        " - last: $shade (" +
+                        ageText(Prefs.lastShadeBlockAt(this@MainActivity)) + ")"
                 )
             }
             appendLine("Apps found on this phone: " + Prefs.lastAppCount(this@MainActivity))

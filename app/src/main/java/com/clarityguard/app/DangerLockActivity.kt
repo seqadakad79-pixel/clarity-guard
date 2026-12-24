@@ -45,6 +45,7 @@ class DangerLockActivity : AppCompatActivity() {
     private lateinit var gridApps: GridView
     private lateinit var tvEmpty: TextView
     private lateinit var btnClose: Button
+    private lateinit var tvMeta: TextView
 
     private var allowedApps: List<AllowedApp> = emptyList()
     private var appsLoaded = false
@@ -76,6 +77,15 @@ class DangerLockActivity : AppCompatActivity() {
         gridApps = findViewById(R.id.gridDangerApps)
         tvEmpty = findViewById(R.id.tvDangerEmpty)
         btnClose = findViewById(R.id.btnCloseDanger)
+        tvMeta = findViewById(R.id.tvDangerMeta)
+        // Quick Toggles: mobile data / Wi-Fi panel, Bluetooth, Torch,
+        // brightness — the shade is blocked, so these live here.
+        try {
+            findViewById<android.widget.LinearLayout>(R.id.dangerToggles)
+                .addView(QuickToggles.build(this))
+        } catch (e: Exception) {
+            Prefs.recordError(this, "dangerToggles", e)
+        }
 
         gridApps.adapter = AllowedAdapter()
         gridApps.setOnItemClickListener { _, _, position, _ ->
@@ -133,6 +143,10 @@ class DangerLockActivity : AppCompatActivity() {
             tvCountdown.text = formatRemaining(remaining)
             tvState.text =
                 "Danger Lock is active. Only selected apps are allowed.\nNo exit until the timer ends."
+            val battery = DhakaTime.batteryText(this)
+            tvMeta.text = DhakaTime.clock() + " Dhaka - " +
+                DhakaTime.endsAt(Prefs.dangerLockEnd(this)) +
+                if (battery.isEmpty()) "" else " - " + battery
             tvAllowedLabel.visibility = View.VISIBLE
             btnClose.visibility = View.GONE
             showAppsOrEmpty()

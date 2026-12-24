@@ -145,7 +145,8 @@ class FocusLockActivity : AppCompatActivity() {
         if (remaining > 0) {
             tvCountdown.text = formatRemaining(remaining)
             val totalMinutes = (remaining + 59_999L) / 60_000L
-            tvDuration.text = "$totalMinutes minutes left"
+            tvDuration.text = "$totalMinutes minutes left - " +
+                DhakaTime.endsAt(Prefs.focusEnd(this))
             setupContainer.visibility = View.GONE
             btnCancel.visibility = View.VISIBLE
         } else {
