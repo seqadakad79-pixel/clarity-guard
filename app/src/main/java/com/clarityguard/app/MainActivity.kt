@@ -798,7 +798,7 @@ class MainActivity : AppCompatActivity() {
         toast("Choose Private DNS, then enter: dns-family.adguard.com")
         if (Build.VERSION.SDK_INT >= 28) {
             try {
-                startActivity(Intent(Settings.ACTION_PRIVATE_DNS_SETTINGS))
+                startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS"))
                 return
             } catch (e: Exception) {
                 // Fall through to wireless settings.
