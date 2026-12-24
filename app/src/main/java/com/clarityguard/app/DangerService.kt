@@ -90,6 +90,7 @@ class DangerService : AccessibilityService() {
                     // system untouched (no settings were changed).
                     removeOverlay()
                     removeReturnButton()
+                    Prefs.clearStale(this@DangerService)
                     clearAllowedTasks()
                 }
                 wasActive = active
@@ -368,6 +369,13 @@ class DangerService : AccessibilityService() {
      * the final relaunch; then verify foreground and retry if needed.
      */
     private fun launchDanger(kind: String, fromPkg: String) {
+        // P0 (Sakib): Danger OFF = service completely passive.
+        // No relaunch, no overlay, no BACK from any path.
+        if (!Prefs.dangerActive(this)) {
+            removeOverlay()
+            removeReturnButton()
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - lastRelaunchAt < 300L) {
             pendingRelaunch?.let { handler.removeCallbacks(it) }
@@ -638,6 +646,7 @@ class DangerService : AccessibilityService() {
 
     // ---- one-tap mobile data: click the panel switch once ----
     private fun autoClickDataSwitch() {
+        if (!Prefs.dangerActive(this)) return
         try {
             val root = rootInActiveWindow ?: return
             val target = findDataNode(root, 0) ?: return

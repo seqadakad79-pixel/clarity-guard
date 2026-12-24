@@ -63,6 +63,41 @@ class MainActivity : AppCompatActivity() {
             Widgets.host(this)) { if (::root.isInitialized) build() }
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (Prefs.dangerActive(this)) {
+            redirectIfDanger()
+            return
+        }
+        // Danger OFF: Back exits the app normally. If Clarity is the
+        // default Home app, finishing would land back on our own
+        // setup (Home route) - the "cannot exit, keeps returning"
+        // loop Sakib reported. Go to the other (ColorOS) launcher.
+        if (Util.isDefaultHome(this)) {
+            try {
+                val home = Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+                for (ri in packageManager.queryIntentActivities(home, 0)) {
+                    val pkg = ri.activityInfo?.packageName ?: continue
+                    if (pkg != packageName) {
+                        startActivity(
+                            Intent(Intent.ACTION_MAIN)
+                                .addCategory(Intent.CATEGORY_HOME)
+                                .setPackage(pkg)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                        finish()
+                        return
+                    }
+                }
+            } catch (e: Exception) {
+            }
+            moveTaskToBack(true)
+            return
+        }
+        finish()
+    }
+
     private fun redirectIfDanger(): Boolean {
         if (!Prefs.dangerActive(this)) return false
         startActivity(
@@ -315,7 +350,9 @@ class MainActivity : AppCompatActivity() {
     private fun diagnosticsLine(): String {
         val acc = if (Util.accessibilityEnabled(this)) "ON" else "OFF"
         val last = Prefs.lastBlocked(this)
-        return "Diagnostics: Accessibility $acc" +
+        val danger = if (Prefs.dangerActive(this)) "Danger ON"
+            else "Danger OFF (service passive)"
+        return "Diagnostics: $danger, Accessibility $acc" +
             (if (last.isEmpty()) "" else ", last blocked: $last") +
             ", escape attempts blocked: " + Prefs.escapeCount(this) +
             (if (Prefs.lastError(this).isEmpty()) ""

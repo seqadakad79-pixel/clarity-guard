@@ -75,8 +75,13 @@ object Prefs {
         prefs(ctx).edit()
             .putBoolean("danger_unlimited", false)
             .putLong("danger_end", 0L)
+            .remove("launch_pkg").remove("launch_until")
+            .remove("panel_grace_until").remove("data_toggle_until")
             .commit()
     }
+
+    /** Timer expired: clear every stale Danger flag (v2.2 P0). */
+    fun clearStale(ctx: Context) = endDanger(ctx)
 
     fun warnedEndFor(ctx: Context): Long =
         prefs(ctx).getLong("warned_end_for", 0L)
