@@ -19,6 +19,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
@@ -92,10 +93,13 @@ class MainActivity : Activity() {
             addView(bottomNav)
         })
         build()
-        // v3.2 (Sakib): Danger OFF = all load stopped. No
-        // automatic update check / register / heartbeat network
-        // on open. Manual Update card and saving My Info still
-        // work (user-tapped). First open asks name + phone.
+        // v3.6 (Sakib): check for update on EVERY app open so
+        // the previous version can update from inside the app.
+        // Foreground only, one small request; no background
+        // load while Danger OFF, never during Danger.
+        Updater.checkAsync(this) { found ->
+            if (found == true) runOnUiThread { build() }
+        }
         if (!Prefs.userAsked(this)) userInfoDialog(firstTime = true)
         // User opened the app: pre-solve server challenge so
         // Unlock Request does not time out later.
@@ -603,14 +607,48 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { setMargins(0, 0, 0, dp(10)) }
                 pressFx(this)
-                setOnClickListener { Updater.startUpdate(this@MainActivity) }
+                setOnClickListener { Updater.startUpdate(this@MainActivity) { build() } }
             }
             banner.addView(label(
-                "Update available: Danger Guard " +
-                    tag.removePrefix("v"),
+                "Update available: v" +
+                    Updater.currentVersionName(this) +
+                    "  ->  v" + tag.removePrefix("v"),
                 16f, bold = true, color = Color.WHITE))
-            banner.addView(label("Tap to update", 13f,
-                color = Color.WHITE))
+            val pct = Updater.downloadPercent
+            val status = label(
+                if (pct in 0..99) "Downloading... $pct%"
+                else if (pct == 100)
+                    "Downloaded - tap Install"
+                else "Tap Update - downloads inside the app",
+                13f, color = Color.WHITE)
+            banner.addView(status)
+            if (pct in 0..100) {
+                banner.addView(ProgressBar(this, null,
+                    android.R.attr.progressBarStyleHorizontal)
+                    .apply {
+                        max = 100; progress = pct
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            dp(8)).apply {
+                            setMargins(0, dp(8), 0, 0) }
+                    })
+            }
+            banner.addView(TextView(this).apply {
+                text = if (pct in 0..99) "Downloading $pct%"
+                    else "Update now"
+                gravity = Gravity.CENTER
+                textSize = 15f
+                setTextColor(Color.parseColor("#1D4ED8"))
+                setPadding(dp(18), dp(9), dp(18), dp(9))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(999).toFloat()
+                    setColor(Color.WHITE)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, dp(10), 0, 0) }
+            })
             root.addView(banner)
         }
         when (tab) {
@@ -675,13 +713,23 @@ class MainActivity : Activity() {
         root.addView(featureRow(
             featureCard(R.drawable.ic_dg_update, "#DBEAFE",
                 "Update",
-                if (upd != null) upd.first + " available" else "v3.5",
+                if (upd != null) upd.first + " available" else "v3.6",
                 "#2563EB") {
-                if (upd != null) Updater.startUpdate(this)
+                if (upd != null)
+                    Updater.startUpdate(this) { build() }
                 else {
                     toast("Checking for update...")
-                    Updater.checkAsync(this) {
-                        runOnUiThread { build() }
+                    Updater.checkAsync(this) { found ->
+                        runOnUiThread {
+                            when (found) {
+                                true -> build()
+                                false -> toast(
+                                    "Danger Guard is up to date.")
+                                null -> toast(
+                                    "Could not check. " +
+                                    "Check internet, try again.")
+                            }
+                        }
                     }
                 }
             },
@@ -991,7 +1039,7 @@ class MainActivity : Activity() {
 
     private fun diagnosticsLine(): String {
         val acc = if (Util.accessibilityEnabled(this)) "ON" else "OFF"
-        return "v3.5  •  Accessibility $acc  •  Blocked " +
+        return "v3.6  •  Accessibility $acc  •  Blocked " +
             Prefs.escapeCount(this) +
             (if (Prefs.lastError(this).isEmpty()) ""
              else "  •  " + Prefs.lastError(this))

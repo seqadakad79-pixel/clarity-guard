@@ -18,6 +18,7 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.app.AlertDialog
 import android.widget.Toast
 import org.json.JSONObject
 import java.io.File
@@ -30,8 +31,9 @@ import java.net.URL
  * Source: GitHub Releases latest of seqadakad79-pixel/clarity-guard
  * (public repo, no token). Release contract: tag vX.Y and an APK
  * asset named danger-guard-vX.Y.apk.
- * Checks on app open and from the service watchdog (throttled to
- * 12h). Never during Danger: check + notification defer until
+ * v3.6: checks on EVERY app open (foreground only, one request,
+ * concurrent calls deduped; manual Update tap forces a fresh
+ * check). Never during Danger: check + notification defer until
  * Danger ends. Tap -> DownloadManager download -> install intent.
  * Honest limit: Android always asks the user to confirm install,
  * and "install unknown apps" must be allowed once for this app;
@@ -41,7 +43,8 @@ object Updater {
     private const val LATEST_URL =
         "https://api.github.com/repos/seqadakad79-pixel/" +
             "clarity-guard/releases/latest"
-    private const val CHECK_EVERY_MS = 12L * 3600_000L
+    @Volatile private var checking = false
+    @Volatile var downloadPercent = -1 // -1 idle, 0..100 active
     private const val APK_MIME =
         "application/vnd.android.package-archive"
 
@@ -67,6 +70,13 @@ object Updater {
         return false
     }
 
+    fun currentVersionName(ctx: Context): String =
+        currentVersion(ctx)
+
+    /** Downloaded APK size in bytes if known, else 0. */
+    fun pendingSize(ctx: Context): Long =
+        Prefs.prefs(ctx).getLong("upd_size", 0L)
+
     /** (tag, apkUrl) if a newer release is known, else null. */
     fun pendingUpdate(ctx: Context): Pair<String, String>? {
         val p = Prefs.prefs(ctx)
@@ -78,24 +88,34 @@ object Updater {
     }
 
     /**
-     * Throttled background check. Safe to call often (app open,
-     * watchdog). Does nothing during Danger. onFound runs on a
-     * background thread; callers hop to UI themselves.
+     * v3.6: check on every app open. The old 12h throttle meant
+     * a release published after the last check stayed invisible
+     * for half a day, and even the manual Update tap was
+     * throttled into a no-op. Now: foreground open = one fresh
+     * GitHub request (concurrent calls deduped, nothing runs in
+     * background while Danger OFF, nothing during Danger).
+     * onResult: true = newer found, false = up to date,
+     * null = check failed. Runs on a background thread.
      */
-    fun checkAsync(ctx: Context, onFound: (() -> Unit)? = null) {
+    fun checkAsync(
+        ctx: Context,
+        onResult: ((Boolean?) -> Unit)? = null
+    ) {
         try {
-            if (Prefs.dangerActive(ctx)) return
+            if (Prefs.dangerActive(ctx)) {
+                onResult?.invoke(null); return
+            }
             val app = ctx.applicationContext
-            // Known update not yet notified (e.g. Danger just
-            // ended): notify now without a network round-trip.
             pendingUpdate(app)?.let { (tag, _) ->
                 if (Prefs.prefs(app).getString("upd_notified", "")
                     != tag) notifyUpdate(app, tag)
             }
-            val last = Prefs.prefs(app).getLong("upd_checked", 0L)
-            if (System.currentTimeMillis() - last < CHECK_EVERY_MS)
-                return
+            synchronized(this) {
+                if (checking) { onResult?.invoke(null); return }
+                checking = true
+            }
             Thread {
+                var result: Boolean? = null
                 try {
                     val conn = URL(LATEST_URL).openConnection()
                         as HttpURLConnection
@@ -105,45 +125,65 @@ object Updater {
                         "Accept", "application/vnd.github+json")
                     conn.setRequestProperty(
                         "User-Agent", "DangerGuard-Updater")
-                    if (conn.responseCode != 200) return@Thread
-                    val body = conn.inputStream.bufferedReader()
-                        .readText()
-                    val json = JSONObject(body)
-                    val tag = json.optString("tag_name")
-                    val assets = json.optJSONArray("assets")
-                    var apkUrl = ""
-                    if (assets != null) {
-                        for (i in 0 until assets.length()) {
-                            val a = assets.optJSONObject(i)
-                                ?: continue
-                            val name = a.optString("name")
-                            val url = a.optString(
-                                "browser_download_url")
-                            if (name.endsWith(".apk") &&
-                                url.isNotEmpty()) {
-                                apkUrl = url
-                                if (name.startsWith("danger-guard"))
-                                    break
+                    if (conn.responseCode == 200) {
+                        val json = JSONObject(conn.inputStream
+                            .bufferedReader().readText())
+                        val tag = json.optString("tag_name")
+                        // Release contract: asset must be exactly
+                        // danger-guard-vX.Y.apk for tag vX.Y.
+                        val want = "danger-guard-" +
+                            tag.removePrefix("v") + ".apk"
+                        var apkUrl = ""; var size = 0L
+                        var fallback = ""; var fbSize = 0L
+                        val assets = json.optJSONArray("assets")
+                        if (assets != null) {
+                            for (i in 0 until assets.length()) {
+                                val a = assets.optJSONObject(i)
+                                    ?: continue
+                                val name = a.optString("name")
+                                val url = a.optString(
+                                    "browser_download_url")
+                                if (url.isEmpty()) continue
+                                if (name == want) {
+                                    apkUrl = url
+                                    size = a.optLong("size")
+                                } else if (name.startsWith(
+                                        "danger-guard") &&
+                                    name.endsWith(".apk")) {
+                                    fallback = url
+                                    fbSize = a.optLong("size")
+                                }
                             }
                         }
-                    }
-                    Prefs.prefs(app).edit()
-                        .putLong("upd_checked",
-                            System.currentTimeMillis())
-                        .putString("upd_tag", tag)
-                        .putString("upd_url", apkUrl)
-                        .apply()
-                    if (tag.isNotEmpty() && apkUrl.isNotEmpty() &&
-                        isNewer(tag, currentVersion(app)) &&
-                        !Prefs.dangerActive(app)) {
-                        notifyUpdate(app, tag)
-                        onFound?.invoke()
+                        if (apkUrl.isEmpty()) {
+                            apkUrl = fallback; size = fbSize
+                        }
+                        if (tag.isNotEmpty() &&
+                            apkUrl.isNotEmpty()) {
+                            Prefs.prefs(app).edit()
+                                .putLong("upd_checked",
+                                    System.currentTimeMillis())
+                                .putString("upd_tag", tag)
+                                .putString("upd_url", apkUrl)
+                                .putLong("upd_size", size)
+                                .apply()
+                            result = isNewer(tag,
+                                currentVersion(app))
+                            if (result == true &&
+                                !Prefs.dangerActive(app))
+                                notifyUpdate(app, tag)
+                        }
                     }
                 } catch (e: Exception) {
-                    // Offline / rate-limited: try again next window.
+                    result = null
+                } finally {
+                    checking = false
+                    onResult?.invoke(result)
                 }
             }.start()
         } catch (e: Exception) {
+            checking = false
+            onResult?.invoke(null)
         }
     }
 
@@ -192,30 +232,60 @@ object Updater {
      * "install unknown apps" permission, then downloads the APK;
      * UpdateReceiver opens the installer when it lands.
      */
-    fun startUpdate(activity: Activity) {
+    fun startUpdate(activity: Activity,
+        onProgress: ((Int) -> Unit)? = null) {
         val pending = pendingUpdate(activity) ?: return
         if (Prefs.dangerActive(activity)) return
-        if (Build.VERSION.SDK_INT >= 26 &&
-            !activity.packageManager.canRequestPackageInstalls()) {
-            Prefs.prefs(activity).edit()
-                .putBoolean("upd_pending_install", true).apply()
-            Toast.makeText(activity,
-                "Allow Danger Guard to install apps, then come " +
-                    "back - the update will continue.",
-                Toast.LENGTH_LONG).show()
-            try {
-                activity.startActivity(Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${activity.packageName}")))
-            } catch (e: Exception) {
-                Toast.makeText(activity,
-                    "Open Settings > Apps > Danger Guard > " +
-                        "Install unknown apps > Allow.",
-                    Toast.LENGTH_LONG).show()
+        val ver = pending.first.removePrefix("v")
+        val sizeMb = pendingSize(activity) / 1048576.0
+        val sizeText = if (sizeMb > 0)
+            " (%.1f MB)".format(sizeMb) else ""
+        AlertDialog.Builder(activity)
+            .setTitle("Update Danger Guard?")
+            .setMessage("Version $ver is ready$sizeText.\n\n" +
+                "It downloads inside the app, then Android " +
+                "asks you to tap Install. Your settings and " +
+                "allowed apps stay.")
+            .setPositiveButton("Update now") { _, _ ->
+                if (Build.VERSION.SDK_INT >= 26 &&
+                    !activity.packageManager
+                        .canRequestPackageInstalls()) {
+                    Prefs.prefs(activity).edit()
+                        .putBoolean("upd_pending_install", true)
+                        .apply()
+                    AlertDialog.Builder(activity)
+                        .setTitle("One-time permission")
+                        .setMessage("Android needs your " +
+                            "permission for Danger Guard to " +
+                            "install its own update. Turn on " +
+                            "\"Allow from this source\", then " +
+                            "come back - the update continues " +
+                            "automatically.")
+                        .setPositiveButton("Open settings")
+                        { _, _ ->
+                            try {
+                                activity.startActivity(Intent(
+                                    Settings
+                                    .ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" +
+                                        activity.packageName)))
+                            } catch (e: Exception) {
+                                Toast.makeText(activity,
+                                    "Settings > Apps > " +
+                                    "Danger Guard > Install " +
+                                    "unknown apps > Allow.",
+                                    Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        .setNegativeButton("Later", null)
+                        .show()
+                } else {
+                    download(activity, pending.first,
+                        pending.second, onProgress)
+                }
             }
-            return
-        }
-        download(activity, pending.first, pending.second)
+            .setNegativeButton("Later", null)
+            .show()
     }
 
     /** After returning from the permission screen, continue. */
@@ -241,7 +311,8 @@ object Updater {
         }
     }
 
-    private fun download(ctx: Context, tag: String, url: String) {
+    private fun download(ctx: Context, tag: String, url: String,
+        onProgress: ((Int) -> Unit)? = null) {
         try {
             val name = "danger-guard-" +
                 tag.removePrefix("v") + ".apk"
@@ -264,9 +335,63 @@ object Updater {
                 .putLong("upd_download_id", id)
                 .putString("upd_file", file.absolutePath)
                 .apply()
+            downloadPercent = 0
+            onProgress?.invoke(0)
             Toast.makeText(ctx,
                 "Downloading update... install will open when done.",
                 Toast.LENGTH_LONG).show()
+            // In-app progress: poll DownloadManager, report %.
+            Thread {
+                try {
+                    while (true) {
+                        Thread.sleep(500)
+                        val q = DownloadManager.Query()
+                            .setFilterById(id)
+                        val c = dm.query(q)
+                        var done = false; var pct = -1
+                        if (c != null && c.moveToFirst()) {
+                            val st = c.getInt(c.getColumnIndex(
+                                DownloadManager.COLUMN_STATUS))
+                            val soFar = c.getLong(
+                                c.getColumnIndex(DownloadManager
+                                    .COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                            val total = c.getLong(
+                                c.getColumnIndex(DownloadManager
+                                    .COLUMN_TOTAL_SIZE_BYTES))
+                            if (total > 0)
+                                pct = (soFar * 100 / total).toInt()
+                            done = st == DownloadManager
+                                .STATUS_SUCCESSFUL ||
+                                st == DownloadManager.STATUS_FAILED
+                            if (st == DownloadManager
+                                    .STATUS_FAILED) pct = -2
+                        }
+                        c?.close()
+                        if (pct >= 0 && pct != downloadPercent) {
+                            // Report in 5% steps: banner rebuild
+                            // must stay light on the A31.
+                            val report = pct == 100 ||
+                                pct / 5 != downloadPercent / 5
+                            downloadPercent = pct
+                            if (!report) pct = -1
+                            if (ctx is Activity)
+                                ctx.runOnUiThread {
+                                    onProgress?.invoke(pct) }
+                        }
+                        if (done) {
+                            downloadPercent =
+                                if (pct == -2) -1 else 100
+                            if (ctx is Activity)
+                                ctx.runOnUiThread {
+                                    onProgress?.invoke(
+                                        downloadPercent) }
+                            break
+                        }
+                    }
+                } catch (e: Exception) {
+                    downloadPercent = -1
+                }
+            }.start()
         } catch (e: Exception) {
             Toast.makeText(ctx,
                 "Could not start the update download.",
@@ -279,6 +404,7 @@ object Updater {
             val p = Prefs.prefs(ctx)
             if (downloadId != p.getLong("upd_download_id", -1L))
                 return
+            downloadPercent = 100
             if (Prefs.dangerActive(ctx)) return // defer to setup
             val file = File(p.getString("upd_file", "") ?: "")
             if (file.exists() && file.length() > 0L) {
