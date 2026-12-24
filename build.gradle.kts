@@ -7,6 +7,12 @@ plugins {
 gradle.buildFinished {
     val failure = this.failure
     if (failure != null) {
+        val errFile = java.io.File("/tmp/kotlin-errors.txt")
+        if (errFile.exists()) {
+            errFile.readLines().distinct().take(15).forEach {
+                println("::error::KOTLINERR " + it.take(850))
+            }
+        }
         var cause: Throwable? = failure
         var depth = 0
         while (cause != null && depth < 6) {

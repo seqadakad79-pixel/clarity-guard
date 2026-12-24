@@ -41,9 +41,14 @@ dependencies {
 // Surface Kotlin compile errors as GitHub Actions annotations.
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     val listener = org.gradle.api.logging.StandardOutputListener { msg ->
-        msg.toString().lines()
-            .filter { it.startsWith("e:") || it.contains("error:") }
-            .forEach { println("::error::KOTLIN " + it.take(850)) }
+        val lines = msg.toString().lines()
+            .filter { it.startsWith("e:") && !it.contains("::error::") }
+        if (lines.isNotEmpty()) {
+            java.io.File("/tmp/kotlin-errors.txt")
+                .appendText(lines.joinToString("
+") + "
+")
+        }
     }
     logging.addStandardOutputListener(listener)
     logging.addStandardErrorListener(listener)
