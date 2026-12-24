@@ -41,11 +41,22 @@ class AppPickerActivity : AppCompatActivity() {
     private var allApps: List<AppItem> = emptyList()
     private var shownApps: List<AppItem> = emptyList()
     private var query: String = ""
+    private var scheduleMode: Boolean = false
+
+    private fun currentSet(): MutableSet<String> =
+        if (scheduleMode) Prefs.schedulePackages(this) else Prefs.blockedPackages(this)
+
+    private fun saveSet(set: Set<String>) {
+        if (scheduleMode) Prefs.setSchedulePackages(this, set)
+        else Prefs.setBlockedPackages(this, set)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_app_picker)
 
+        scheduleMode = intent.getStringExtra("mode") == "schedule"
+        if (scheduleMode) title = "Schedule-এর app বেছে নাও"
         tvCount = findViewById(R.id.tvPickerCount)
         progress = findViewById(R.id.progressLoading)
         listView = findViewById(R.id.listApps)
@@ -73,7 +84,7 @@ class AppPickerActivity : AppCompatActivity() {
         progress.visibility = View.VISIBLE
         Thread {
             val pm = packageManager
-            val blocked = Prefs.blockedPackages(this)
+            val blocked = currentSet()
             val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val resolved = try {
                 pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
@@ -141,9 +152,9 @@ class AppPickerActivity : AppCompatActivity() {
 
     private fun setBlocked(item: AppItem, blocked: Boolean) {
         item.blocked = blocked
-        val set = Prefs.blockedPackages(this)
+        val set = currentSet()
         if (blocked) set.add(item.packageName) else set.remove(item.packageName)
-        Prefs.setBlockedPackages(this, set)
+        saveSet(set)
         updateCount()
         Toast.makeText(
             this,

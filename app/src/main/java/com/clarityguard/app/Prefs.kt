@@ -69,6 +69,74 @@ object Prefs {
     fun setBlockedPackages(ctx: Context, set: Set<String>) =
         prefs(ctx).edit().putStringSet("blocked_packages", HashSet(set)).apply()
 
+    // Schedule Block has its OWN app list: App Block apps are blocked all
+    // the time, schedule apps only inside the window (or Block Now / Focus).
+    // Sharing one list meant turning Schedule on silently disabled every
+    // block outside the window -- a likely "nothing works" cause.
+    fun schedulePackages(ctx: Context): MutableSet<String> =
+        HashSet(prefs(ctx).getStringSet("schedule_packages", emptySet()) ?: emptySet())
+
+    fun setSchedulePackages(ctx: Context, set: Set<String>) =
+        prefs(ctx).edit().putStringSet("schedule_packages", HashSet(set)).apply()
+
+    fun manualBlockUntil(ctx: Context): Long =
+        prefs(ctx).getLong("manual_block_until", 0L)
+
+    fun setManualBlockUntil(ctx: Context, t: Long) =
+        prefs(ctx).edit().putLong("manual_block_until", t).apply()
+
+    fun scheduleAppsActive(ctx: Context): Boolean =
+        isProtectionEnabled(ctx) && (focusActive(ctx) || inSchedule(ctx) ||
+            System.currentTimeMillis() < manualBlockUntil(ctx))
+
+    /** Human-readable effective state for the diagnostics card. */
+    fun blockingReason(ctx: Context): String = when {
+        !isProtectionEnabled(ctx) -> "না — Protection বন্ধ আছে"
+        focusActive(ctx) -> "হ্যাঁ — Focus Lock চলছে"
+        System.currentTimeMillis() < manualBlockUntil(ctx) ->
+            "হ্যাঁ — Block Now চলছে"
+        scheduleEnabled(ctx) && inScheduleWindow(ctx) ->
+            "হ্যাঁ — Schedule সময়ের মধ্যে"
+        scheduleEnabled(ctx) ->
+            "আংশিক — Schedule সময়ের বাইরে: App Block চলবে, Schedule/Reels চলবে না"
+        else -> "হ্যাঁ — Protection চালু, Schedule বন্ধ"
+    }
+
+    // ---- Diagnostics (written by the accessibility service) ----
+    fun recordHeartbeat(ctx: Context) =
+        prefs(ctx).edit().putLong("diag_heartbeat", System.currentTimeMillis()).apply()
+
+    fun heartbeatAt(ctx: Context): Long = prefs(ctx).getLong("diag_heartbeat", 0L)
+
+    fun recordLastEvent(ctx: Context, pkg: String) {
+        prefs(ctx).edit()
+            .putString("diag_last_event_pkg", pkg)
+            .putLong("diag_last_event_at", System.currentTimeMillis())
+            .apply()
+    }
+
+    fun lastEventPkg(ctx: Context): String =
+        prefs(ctx).getString("diag_last_event_pkg", "") ?: ""
+
+    fun lastEventAt(ctx: Context): Long = prefs(ctx).getLong("diag_last_event_at", 0L)
+
+    fun lastBlockText(ctx: Context): String =
+        prefs(ctx).getString("diag_last_block", "") ?: ""
+
+    fun recordError(ctx: Context, where: String, e: Throwable) {
+        try {
+            prefs(ctx).edit().putString(
+                "diag_last_error",
+                where + ": " + e.javaClass.simpleName + " " +
+                    (e.message ?: "").take(120)
+            ).apply()
+        } catch (ignored: Exception) {
+        }
+    }
+
+    fun lastError(ctx: Context): String =
+        prefs(ctx).getString("diag_last_error", "") ?: ""
+
     fun keywords(ctx: Context): MutableSet<String> =
         HashSet(prefs(ctx).getStringSet("keywords", emptySet()) ?: emptySet())
 
@@ -353,9 +421,13 @@ object Prefs {
         prefs(ctx).edit().putString("screen_limits", raw).apply()
     }
 
-    fun recordBlock(ctx: Context, reason: String) {
+    fun recordBlock(ctx: Context, reason: String, pkg: String = "") {
         val p = prefs(ctx)
         val now = System.currentTimeMillis()
+        p.edit().putString(
+            "diag_last_block",
+            reason + if (pkg.isNotEmpty()) " ($pkg)" else ""
+        ).putLong("diag_last_block_at", now).apply()
         val raw = p.getString("block_events", "") ?: ""
         val kept = raw.split(",").filter { it.isNotBlank() }
             .filter { (it.substringBefore(":").toLongOrNull() ?: 0L) > now - 7L * 24 * 3600 * 1000 }

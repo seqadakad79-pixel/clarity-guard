@@ -72,16 +72,20 @@ class ScheduleActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnSelectApps).setOnClickListener {
-            startActivity(Intent(this, AppPickerActivity::class.java))
+            val intent = Intent(this, AppPickerActivity::class.java)
+            intent.putExtra("mode", "schedule")
+            startActivity(intent)
         }
         findViewById<Button>(R.id.btnBlockNow).setOnClickListener {
             Prefs.setScheduleEnabled(this, true)
             Prefs.setProtectionEnabled(this, true)
+            // Block Now means NOW: manual block for 60 minutes regardless
+            // of the clock window.
+            Prefs.setManualBlockUntil(this, System.currentTimeMillis() + 60 * 60_000L)
             switchMain.isChecked = true
             Toast.makeText(
                 this,
-                if (Prefs.inScheduleWindow(this)) "Schedule Block সক্রিয়"
-                else "Schedule চালু হলো — নির্ধারিত সময়ে ব্লক হবে",
+                "Block Now সক্রিয় — আগামী ৬০ মিনিট schedule app ব্লক থাকবে",
                 Toast.LENGTH_LONG
             ).show()
             refresh()
@@ -131,7 +135,7 @@ class ScheduleActivity : AppCompatActivity() {
         tvSummary.text = "Start: ${formatTime(start)}   End: ${formatTime(end)}\n$state"
 
         container.removeAllViews()
-        val blocked = Prefs.blockedPackages(this)
+        val blocked = Prefs.schedulePackages(this)
         tvNoBlocked.visibility = if (blocked.isEmpty()) View.VISIBLE else View.GONE
         val inflater = LayoutInflater.from(this)
         val sorted = blocked.map { pkg -> appLabel(pkg) to pkg }
@@ -146,9 +150,9 @@ class ScheduleActivity : AppCompatActivity() {
                 iconView.setImageResource(R.drawable.ic_shield)
             }
             row.findViewById<Button>(R.id.btnRemove).setOnClickListener {
-                val set = Prefs.blockedPackages(this)
+                val set = Prefs.schedulePackages(this)
                 set.remove(pkg)
-                Prefs.setBlockedPackages(this, set)
+                Prefs.setSchedulePackages(this, set)
                 Toast.makeText(this, "$label ব্লক উঠল", Toast.LENGTH_SHORT).show()
                 refresh()
             }

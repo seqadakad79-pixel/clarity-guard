@@ -32,6 +32,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvReport: TextView
     private lateinit var tvPowerStatus: TextView
     private lateinit var tvScheduleInfo: TextView
+    private lateinit var tvDiagnostics: TextView
+    private lateinit var tvAccessibilityBanner: TextView
+    private lateinit var btnFixAccessibility: Button
     private lateinit var switchProtection: Switch
     private lateinit var switchAppProtection: Switch
     private lateinit var switchLockMobile: Switch
@@ -59,6 +62,21 @@ class MainActivity : AppCompatActivity() {
         tvReport = findViewById(R.id.tvReport)
         tvPowerStatus = findViewById(R.id.tvPowerStatus)
         tvScheduleInfo = findViewById(R.id.tvScheduleInfo)
+        tvDiagnostics = findViewById(R.id.tvDiagnostics)
+        tvAccessibilityBanner = findViewById(R.id.tvAccessibilityBanner)
+        btnFixAccessibility = findViewById(R.id.btnFixAccessibility)
+        btnFixAccessibility.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } catch (e: Exception) {
+                toast("Accessibility Settings খোলা গেল না")
+            }
+        }
+        findViewById<Button>(R.id.btnTestBlock).setOnClickListener {
+            val intent = Intent(this, BlockActivity::class.java)
+            intent.putExtra(BlockActivity.EXTRA_REASON, "এটা Test Block — screen ঠিকমতো আসছে।")
+            startActivity(intent)
+        }
 
         val scroll = findViewById<ScrollView>(R.id.scrollMain)
         fun scrollToPermissions() {
@@ -578,5 +596,39 @@ class MainActivity : AppCompatActivity() {
         }
         tvPowerStatus.text = powerStatusText()
         tvReport.text = Prefs.weeklyReport(this)
+
+        val accOn = accessibilityOn()
+        tvAccessibilityBanner.visibility = if (accOn) View.GONE else View.VISIBLE
+        btnFixAccessibility.visibility = if (accOn) View.GONE else View.VISIBLE
+        val heartbeat = Prefs.heartbeatAt(this)
+        val heartbeatText = when {
+            heartbeat == 0L -> "কখনো চলেনি (Accessibility চালু করো)"
+            else -> {
+                val ageSec = ((System.currentTimeMillis() - heartbeat) / 1000L)
+                    .coerceAtLeast(0)
+                if (ageSec < 120) "$ageSec সেকেন্ড আগে" else "${ageSec / 60} মিনিট আগে"
+            }
+        }
+        val lastEvent = Prefs.lastEventPkg(this)
+        val lastBlock = Prefs.lastBlockText(this)
+        val lastError = Prefs.lastError(this)
+        tvDiagnostics.text = buildString {
+            appendLine("Accessibility service শেষ সক্রিয়: $heartbeatText")
+            appendLine("এখন ব্লক সক্রিয়: " + Prefs.blockingReason(this@MainActivity))
+            appendLine(
+                "App Block: ${blocked.size}টি • Schedule app: " +
+                    "${Prefs.schedulePackages(this@MainActivity).size}টি"
+            )
+            appendLine("Service শেষ দেখেছে: " + if (lastEvent.isEmpty()) "কিছু না" else lastEvent)
+            appendLine("শেষ ব্লক: " + if (lastBlock.isEmpty()) "এখনো হয়নি" else lastBlock)
+            if (lastError.isNotEmpty()) appendLine("শেষ error: $lastError")
+            if (!accOn) {
+                appendLine(
+                    "Accessibility চালু করতে না পারলে: Settings > Apps > " +
+                        "Clarity Guard > উপরের ⋮ > Allow restricted settings, " +
+                        "তারপর Accessibility থেকে চালু করো।"
+                )
+            }
+        }.trimEnd()
     }
 }
