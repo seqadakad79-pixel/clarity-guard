@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Clarity Guard</string>
+    <string name="accessibility_service_label">Clarity Guard Protection</string>
+    <string name="accessibility_service_description">Blocks distracting apps, reels, shorts and websites you choose.</string>
+    <string name="device_admin_description">Prevents uninstalling Clarity Guard without your PIN.</string>
+    <string name="blocked_title">Blocked</string>
+    <string name="blocked_message">This content is blocked by Clarity Guard. Stay focused.</string>
+    <string name="go_home">Go Home</string>
+</resources>

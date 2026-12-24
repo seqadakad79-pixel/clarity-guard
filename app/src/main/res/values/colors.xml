@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="guard_green">#0E7A4F</color>
+    <color name="guard_dark">#10231B</color>
+    <color name="guard_bg">#F4F7F5</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+</resources>
