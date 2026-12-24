@@ -7,14 +7,37 @@ import android.service.notification.StatusBarNotification
  * Optional notification access: lets Danger page 1 show the
  * notification count/list. NEVER dismisses anything - calls and
  * SMS notifications always come through (Sakib).
+ * v3.2: throttled - chat apps post/remove notifications in
+ * bursts; refreshing (full activeNotifications scan + prefs
+ * write) on every single one added main-thread load.
  */
 class NotifService : NotificationListenerService() {
 
-    override fun onListenerConnected() = refresh()
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
+    private var lastRefreshAt = 0L
+    private var pending = false
+    private val handler = android.os.Handler(
+        android.os.Looper.getMainLooper()
+    )
 
-    private fun refresh() {
+    override fun onListenerConnected() = refresh(force = true)
+    override fun onNotificationPosted(sbn: StatusBarNotification?) =
+        refresh()
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) =
+        refresh()
+
+    private fun refresh(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastRefreshAt < 3_000L) {
+            if (!pending) {
+                pending = true
+                handler.postDelayed({
+                    pending = false
+                    refresh(force = true)
+                }, 3_000L)
+            }
+            return
+        }
+        lastRefreshAt = now
         try {
             val lines = (activeNotifications ?: emptyArray())
                 .filter { it.packageName != packageName && !it.isOngoing }

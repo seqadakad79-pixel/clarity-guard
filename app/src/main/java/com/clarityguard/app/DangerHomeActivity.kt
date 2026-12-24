@@ -52,6 +52,7 @@ class DangerHomeActivity : Activity() {
     private var wasActive = false
     private var finishingOff = false
     private var lastLaunchAt = 0L
+    private var lastWhitelistShown: Set<String>? = null
     private var detector: GestureDetector? = null
     private var widgetHost: AppWidgetHost? = null
     private var widgetArea: LinearLayout? = null
@@ -83,7 +84,13 @@ class DangerHomeActivity : Activity() {
             // any legacy v2.0 pin. Device Owner lock-task only.
             if (Util.isDeviceOwner(this)) maybeStartLockTask()
             else stopLockTaskQuietly()
-            rebuildApps()
+            // v3.2: rebuild only when something changed -
+            // onResume fires on every return from allowed app.
+            val wlNow = Prefs.whitelist(this)
+            if (wlNow != lastWhitelistShown) {
+                lastWhitelistShown = wlNow
+                rebuildApps()
+            }
             rebuildWidgets()
             rebuildNotifications()
         }
@@ -686,6 +693,11 @@ class PulseRippleView(ctx: Context) : View(ctx) {
         style = Paint.Style.FILL
         color = Color.parseColor("#F0ABFC")
     }
+    private var cachedW = -1
+    private var cachedH = -1
+    private var shieldShader: LinearGradient? = null
+    private var strokeShader: LinearGradient? = null
+    private var barShader: LinearGradient? = null
     private val path = Path()
     private val rect = RectF()
     private val ringColors = intArrayOf(
@@ -697,16 +709,16 @@ class PulseRippleView(ctx: Context) : View(ctx) {
     fun setTimes(end: Long, total: Long) {
         endAt = end
         totalMs = total
-        if (!running && visibility == VISIBLE) {
+        if (!running && isShown) {
             running = true
-            postInvalidateOnAnimation()
+            postInvalidateDelayed(50L)
         }
     }
 
     override fun onVisibilityChanged(v: View, visibility: Int) {
         super.onVisibilityChanged(v, visibility)
         running = visibility == VISIBLE && endAt > 0L
-        if (running) postInvalidateOnAnimation()
+        if (running) postInvalidateDelayed(50L)
     }
 
     override fun onDetachedFromWindow() {
@@ -764,26 +776,36 @@ class PulseRippleView(ctx: Context) : View(ctx) {
         )
         path.lineTo(cx - sr * 0.82f, cy - sr * 0.68f)
         path.close()
-        shieldFill.shader = LinearGradient(
-            cx - sr, cy - sr, cx + sr, cy + sr,
-            intArrayOf(
-                Color.parseColor("#1D4ED8"),
-                Color.parseColor("#6D28D9"),
-                Color.parseColor("#DB2777")
-            ),
-            null, Shader.TileMode.CLAMP
-        )
+        // v3.2: gradients cached by size - allocating 3
+        // LinearGradients + parsing colors at 60fps on a
+        // low-end GPU was a hang/heat source.
+        if (cachedW != width || cachedH != height) {
+            cachedW = width
+            cachedH = height
+            val r = minOf(w, barY) * 0.22f
+            shieldShader = LinearGradient(
+                cx - r, cy - r, cx + r, cy + r,
+                intArrayOf(0xFF1D4ED8.toInt(), 0xFF6D28D9.toInt(),
+                    0xFFDB2777.toInt()),
+                null, Shader.TileMode.CLAMP
+            )
+            strokeShader = LinearGradient(
+                cx - r, cy, cx + r, cy,
+                intArrayOf(0xFF7DD3FC.toInt(), 0xFFA5B4FC.toInt(),
+                    0xFFF9A8D4.toInt()),
+                null, Shader.TileMode.CLAMP
+            )
+            barShader = LinearGradient(
+                w * 0.02f, 0f, w * 0.98f, 0f,
+                intArrayOf(0xFF38BDF8.toInt(), 0xFF818CF8.toInt(),
+                    0xFFE879F9.toInt()),
+                null, Shader.TileMode.CLAMP
+            )
+        }
+        shieldFill.shader = shieldShader
         shieldFill.alpha = 165
         canvas.drawPath(path, shieldFill)
-        shieldStroke.shader = LinearGradient(
-            cx - sr, cy, cx + sr, cy,
-            intArrayOf(
-                Color.parseColor("#7DD3FC"),
-                Color.parseColor("#A5B4FC"),
-                Color.parseColor("#F9A8D4")
-            ),
-            null, Shader.TileMode.CLAMP
-        )
+        shieldStroke.shader = strokeShader
         shieldStroke.strokeWidth = h * 0.016f
         canvas.drawPath(path, shieldStroke)
         // Check mark inside the shield.
@@ -799,21 +821,13 @@ class PulseRippleView(ctx: Context) : View(ctx) {
         val barL = w * 0.02f
         val barR = w * 0.98f
         barPaint.shader = null
-        barPaint.color = Color.parseColor("#26262E")
+        barPaint.color = 0xFF26262E.toInt()
         barPaint.alpha = 255
         rect.set(barL, barY, barR, barY + barH)
         canvas.drawRoundRect(rect, barH / 2f, barH / 2f, barPaint)
         val fillR = barL + (barR - barL) * fraction
         if (fillR > barL + 2f) {
-            barPaint.shader = LinearGradient(
-                barL, 0f, barR, 0f,
-                intArrayOf(
-                    Color.parseColor("#38BDF8"),
-                    Color.parseColor("#818CF8"),
-                    Color.parseColor("#E879F9")
-                ),
-                null, Shader.TileMode.CLAMP
-            )
+            barPaint.shader = barShader
             rect.set(barL, barY, fillR, barY + barH)
             canvas.drawRoundRect(
                 rect, barH / 2f, barH / 2f, barPaint
@@ -834,7 +848,10 @@ class PulseRippleView(ctx: Context) : View(ctx) {
                 fillR, barY + barH / 2f, barH * 0.55f, glowPaint
             )
         }
-        if (running && remaining > 0L) postInvalidateOnAnimation()
-        else running = false
+        // ~20fps is plenty for a breathing pulse; 60fps full
+        // redraw saturated the A31 GPU/CPU (v3.2 hang fix).
+        if (running && remaining > 0L && isShown) {
+            postInvalidateDelayed(50L)
+        } else running = false
     }
 }

@@ -30,6 +30,10 @@ import javax.crypto.spec.SecretKeySpec
  * gracefully offline - the user is told to call/WhatsApp.
  */
 object AdminApi {
+    // v3.2: register/heartbeat throttles (were fired on every
+    // MainActivity onCreate, each spawning a thread + network).
+    @Volatile private var lastRegisterAt = 0L
+    @Volatile private var lastHeartbeatAt = 0L
     const val ADMIN_API_BASE = "https://dangerguard.infinityfreeapp.com/api"
     const val ADMIN_PHONE_DISPLAY = "01773827246"
     const val ADMIN_PHONE_INTL = "+8801773827246"
@@ -181,6 +185,9 @@ object AdminApi {
 
     /** Register/refresh user info. Callback on background thread. */
     fun registerAsync(ctx: Context, done: ((Boolean) -> Unit)? = null) {
+        val nowR = System.currentTimeMillis()
+        if (done == null && nowR - lastRegisterAt < 600_000L) return
+        lastRegisterAt = nowR
         val app = ctx.applicationContext
         Thread {
             val ok = try {
@@ -200,6 +207,9 @@ object AdminApi {
     }
 
     fun heartbeatAsync(ctx: Context) {
+        val nowH = System.currentTimeMillis()
+        if (nowH - lastHeartbeatAt < 600_000L) return
+        lastHeartbeatAt = nowH
         val app = ctx.applicationContext
         Thread {
             try {

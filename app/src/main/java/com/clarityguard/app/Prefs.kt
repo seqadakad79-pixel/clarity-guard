@@ -14,6 +14,7 @@ import java.security.MessageDigest
 object Prefs {
     private const val NAME = "clarity_guard"
     @Volatile private var cached: SharedPreferences? = null
+    @Volatile private var legacyChecked = false
 
     fun prefs(ctx: Context): SharedPreferences {
         cached?.let { return it }
@@ -41,6 +42,10 @@ object Prefs {
      * (already past = ended), so nobody stays trapped forever.
      */
     fun normalizeLegacy(ctx: Context) {
+        // v3.2: dangerActive() is called on every accessibility
+        // event/watchdog tick; legacy check only once per process.
+        if (legacyChecked) return
+        legacyChecked = true
         val p = prefs(ctx)
         if (!p.getBoolean("danger_unlimited", false)) return
         val started = p.getLong("danger_started_at", 0L)
@@ -110,8 +115,11 @@ object Prefs {
         HashSet(prefs(ctx).getStringSet("danger_whitelist", emptySet())
             ?: emptySet())
     fun setWhitelist(ctx: Context, set: Set<String>) {
+        // apply(): picker taps called this on the main thread;
+        // commit() = synchronous disk write per tap. Same-process
+        // readers see apply() immediately.
         prefs(ctx).edit().putStringSet("danger_whitelist", HashSet(set))
-            .commit()
+            .apply()
     }
 
     // ---- Launch grace: user tapped an allowed app ----
@@ -121,7 +129,7 @@ object Prefs {
     fun grantLaunchGrace(ctx: Context, pkg: String) {
         prefs(ctx).edit().putString("launch_pkg", pkg)
             .putLong("launch_until",
-                System.currentTimeMillis() + 10_000L).commit()
+                System.currentTimeMillis() + 10_000L).apply()
     }
     fun launchGracePkg(ctx: Context): String =
         if (System.currentTimeMillis() <
@@ -226,6 +234,9 @@ object Prefs {
             prefs(ctx).getLong("temp_until", 0L))
             prefs(ctx).getString("temp_pkg", "") ?: "" else ""
     fun clearTempAllow(ctx: Context) {
+        // v3.2: no disk write when nothing is set (this ran on
+        // every accessibility event from our own app).
+        if (prefs(ctx).getString("temp_pkg", null) == null) return
         prefs(ctx).edit().remove("temp_pkg").remove("temp_until")
             .apply()
     }

@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private val guideHandler = android.os.Handler(
         android.os.Looper.getMainLooper()
     )
+    private var guideBox: LinearLayout? = null
     private val guideAuto = object : Runnable {
         override fun run() {
             if (tab == "home" && ::scroll.isInitialized &&
@@ -51,11 +52,20 @@ class MainActivity : Activity() {
             ) {
                 guideDir = 1
                 guideIndex = (guideIndex + 1) % 4
-                build()
-            } else {
-                guideHandler.postDelayed(this, 4500L)
+                // v3.2: rebuild ONLY the guide card. Old code
+                // rebuilt the ENTIRE home screen (100+ views,
+                // vector icons, shadows) every 4.5 seconds.
+                refreshGuide()
             }
+            guideHandler.postDelayed(this, 8000L)
         }
+    }
+
+    private fun refreshGuide() {
+        val box = guideBox ?: return
+        if (tab != "home") return
+        box.removeAllViews()
+        box.addView(guideCarousel())
     }
 
     private fun dp(v: Int): Int =
@@ -472,7 +482,7 @@ class MainActivity : Activity() {
                         guideDir = if (dx < 0) 1 else -1
                         guideIndex = (guideIndex + guideDir +
                             guides.size) % guides.size
-                        build()
+                        refreshGuide()
                         return true
                     }
                     return false
@@ -511,13 +521,13 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     guideDir = if (i > guideIndex) 1 else -1
                     guideIndex = i
-                    build()
+                    refreshGuide()
                 }
             })
         }
         wrap.addView(dots)
         guideHandler.removeCallbacks(guideAuto)
-        guideHandler.postDelayed(guideAuto, 4500L)
+        guideHandler.postDelayed(guideAuto, 8000L)
         return wrap
     }
 
@@ -626,7 +636,12 @@ class MainActivity : Activity() {
     }
 
     private fun buildHome() {
-        root.addView(guideCarousel())
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        guideBox = box
+        box.addView(guideCarousel())
+        root.addView(box)
         root.addView(sectionTitle("Features"))
         val allowed = Prefs.whitelist(this).size
         val acc = Util.accessibilityEnabled(this)
@@ -669,7 +684,7 @@ class MainActivity : Activity() {
         root.addView(featureRow(
             featureCard(R.drawable.ic_dg_update, "#DBEAFE",
                 "Update",
-                if (upd != null) upd.first + " available" else "v3.0",
+                if (upd != null) upd.first + " available" else "v3.2",
                 "#2563EB") {
                 if (upd != null) Updater.startUpdate(this)
                 else {
@@ -983,7 +998,7 @@ class MainActivity : Activity() {
 
     private fun diagnosticsLine(): String {
         val acc = if (Util.accessibilityEnabled(this)) "ON" else "OFF"
-        return "v3.0  •  Accessibility $acc  •  Blocked " +
+        return "v3.2  •  Accessibility $acc  •  Blocked " +
             Prefs.escapeCount(this) +
             (if (Prefs.lastError(this).isEmpty()) ""
              else "  •  " + Prefs.lastError(this))
@@ -1172,6 +1187,9 @@ class PickerActivity : Activity() {
     private lateinit var countLine: TextView
     private var apps: List<Util.AppInfo> = emptyList()
     private var query = ""
+    private val searchHandler =
+        android.os.Handler(android.os.Looper.getMainLooper())
+    private val searchRender = Runnable { render() }
     private var tab = 0 // 0 All, 1 Selected, 2 System
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1224,7 +1242,10 @@ class PickerActivity : Activity() {
                     s: android.text.Editable?
                 ) {
                     query = s?.toString()?.lowercase()?.trim() ?: ""
-                    render()
+                    // v3.2 debounce: render() rebuilds every cell;
+                    // per-keystroke renders froze low-end phones.
+                    searchHandler.removeCallbacks(searchRender)
+                    searchHandler.postDelayed(searchRender, 250L)
                 }
                 override fun beforeTextChanged(
                     s: CharSequence?, a: Int, b: Int, c: Int
@@ -1410,7 +1431,8 @@ class PickerActivity : Activity() {
                 gravity = Gravity.CENTER_HORIZONTAL
                 setPadding(8, 22, 8, 16)
                 isClickable = true
-                elevation = if (isSel) 14f else 4f
+                // v3.2: no per-cell elevation - hundreds of
+                // shadow layers in a ScrollView = scroll hang.
                 background = GradientDrawable().apply {
                     cornerRadius = 44f
                     if (isSel) {

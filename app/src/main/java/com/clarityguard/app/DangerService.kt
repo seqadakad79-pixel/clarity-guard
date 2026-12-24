@@ -53,6 +53,8 @@ import android.widget.TextView
  */
 class DangerService : AccessibilityService() {
 
+    private fun nowMs(): Long = System.currentTimeMillis()
+
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
     private var wasActive = false
@@ -69,18 +71,35 @@ class DangerService : AccessibilityService() {
     private var lastPowerBlockAt = 0L
     private var powerKeyCounted = false
     private var lastAdminPollAt = 0L
+    private var lastUpdaterCheckAt = 0L
+    private var lastEventKey = ""
+    private var lastEventAt = 0L
+    private var whitelistCache: Set<String> = emptySet()
+    private var whitelistRoots: Set<String> = emptySet()
+    private var whitelistCacheAt = 0L
+    private val knownUserAppCache = HashMap<String, Boolean>()
+    private var lastBlockedRecordAt = 0L
+    private var lastBlockedPkg = ""
+    private var lastTrailAt = 0L
+    private var lastPowerTextAt = 0L
+    private var lastPowerTextResult = false
     @Volatile private var adminPollInFlight = false
 
-    // 300ms watchdog during Danger; idle heartbeat otherwise.
+    // v3.2: 600ms watchdog during Danger (backup only,
+    // enforcement is event-driven); 30s near-passive tick OFF.
     private val watchdog = object : Runnable {
         override fun run() {
             if (!running) return
+            var active = false
             try {
-                val active = Prefs.dangerActive(this@DangerService)
+                active = Prefs.dangerActive(this@DangerService)
                 if (active) {
                     warnBeforeEnd()
                     pollAdminUnlock()
-                    killBackgroundSweep()
+                    // v3.2: killBackgroundSweep REMOVED - killing
+                    // every user app every 30s made ColorOS restart
+                    // services constantly = phone-wide hang/heat.
+                    // Blocking foreground is the enforcement.
                     val root = rootInActiveWindow
                     val pkg = root?.packageName?.toString() ?: ""
                     if (pkg == packageName ||
@@ -101,10 +120,13 @@ class DangerService : AccessibilityService() {
                 }
                 // Daily-ish update check (throttled inside,
                 // deferred while Danger runs, v2.5).
-                if (!active) Updater.checkAsync(this@DangerService)
+                if (!active && nowMs() - lastUpdaterCheckAt > 1_800_000L) {
+                    lastUpdaterCheckAt = nowMs()
+                    Updater.checkAsync(this@DangerService)
+                }
                 wasActive = active
                 val now = System.currentTimeMillis()
-                if (now - lastHeartbeatAt > 5_000L) {
+                if (now - lastHeartbeatAt > 30_000L) {
                     lastHeartbeatAt = now
                     Prefs.recordHeartbeat(this@DangerService)
                 }
@@ -113,7 +135,10 @@ class DangerService : AccessibilityService() {
             }
             handler.postDelayed(
                 this,
-                if (Prefs.dangerActive(this@DangerService)) 300L else 5_000L
+                // v3.2: event-driven enforcement; watchdog is only
+                // a backup. OFF = near-passive 30s tick (was 5s +
+                // heartbeat disk write + updater check each tick).
+                if (active) 600L else 30_000L
             )
         }
     }
@@ -180,6 +205,10 @@ class DangerService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         try {
+            // v3.2: OFF first - old order ran clearTempAllow()
+            // (a prefs disk write) on EVERY event from our own
+            // app, including the content-change flood.
+            if (!Prefs.dangerActive(this)) return
             val pkg = event.packageName?.toString() ?: return
             if (pkg == packageName) {
                 // Back on Danger screen: temporary WhatsApp
@@ -188,14 +217,16 @@ class DangerService : AccessibilityService() {
                 removeOverlay()
                 return
             }
-            if (!Prefs.dangerActive(this)) return
             val type = event.eventType
-            if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-                // Content changes NEVER block (v2.2 bounce root cause).
-                return
-            }
             if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-            evaluate(pkg, event.className?.toString() ?: "")
+            val cls = event.className?.toString() ?: ""
+            // Dedupe identical window events (ColorOS repeats).
+            val key = pkg + "|" + cls
+            val now = System.currentTimeMillis()
+            if (key == lastEventKey && now - lastEventAt < 250L) return
+            lastEventKey = key
+            lastEventAt = now
+            evaluate(pkg, cls)
         } catch (e: Exception) {
             Prefs.recordError(this, "event", e)
         }
@@ -416,7 +447,14 @@ class DangerService : AccessibilityService() {
         // Everything else: launcher (Home), recents, settings,
         // systemui windows, any non-allowed app -> Danger screen.
         trail(pkg, "blocked")
-        Prefs.recordBlocked(this, pkg)
+        // Throttle prefs writes: watchdog re-evaluates a blocked
+        // window repeatedly; each write queued disk IO.
+        val nowB = System.currentTimeMillis()
+        if (pkg != lastBlockedPkg || nowB - lastBlockedRecordAt > 5_000L) {
+            lastBlockedPkg = pkg
+            lastBlockedRecordAt = nowB
+            Prefs.recordBlocked(this, pkg)
+        }
         launchDanger("blocked", pkg)
     }
 
@@ -425,6 +463,9 @@ class DangerService : AccessibilityService() {
         val key = "$pkg|$decision"
         if (key == lastTrailKey) return
         lastTrailKey = key
+        val nowT = System.currentTimeMillis()
+        if (nowT - lastTrailAt < 2_000L) return
+        lastTrailAt = nowT
         Prefs.recordTrail(this, pkg, decision)
     }
 
@@ -444,21 +485,38 @@ class DangerService : AccessibilityService() {
     private fun root3(pkg: String): String =
         pkg.split(".").take(3).joinToString(".")
 
+    private fun whitelistCached(): Set<String> {
+        val now = System.currentTimeMillis()
+        if (now - whitelistCacheAt > 5_000L) {
+            whitelistCacheAt = now
+            whitelistCache = Prefs.whitelist(this)
+            whitelistRoots = whitelistCache.map { root3(it) }.toSet()
+        }
+        return whitelistCache
+    }
+
     private fun isAllowedFamily(pkg: String): Boolean {
-        val wl = Prefs.whitelist(this)
+        val wl = whitelistCached()
         if (wl.contains(pkg)) return true
         val r = root3(pkg)
         if (r.count { it == '.' } < 2) return false
-        return wl.any { root3(it) == r }
+        return whitelistRoots.contains(r)
     }
 
-    private fun isKnownUserApp(pkg: String): Boolean = try {
-        val ai = packageManager.getApplicationInfo(pkg, 0)
-        val system = (ai.flags and
-            android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-        !system && packageManager.getLaunchIntentForPackage(pkg) != null
-    } catch (e: Exception) {
-        false
+    private fun isKnownUserApp(pkg: String): Boolean {
+        knownUserAppCache[pkg]?.let { return it }
+        val result = try {
+            val ai = packageManager.getApplicationInfo(pkg, 0)
+            val system = (ai.flags and
+                android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+            !system &&
+                packageManager.getLaunchIntentForPackage(pkg) != null
+        } catch (e: Exception) {
+            false
+        }
+        if (knownUserAppCache.size > 200) knownUserAppCache.clear()
+        knownUserAppCache[pkg] = result
+        return result
     }
 
     /**
@@ -601,38 +659,10 @@ class DangerService : AccessibilityService() {
         }
     }
 
-    // ---- background sweep: non-allowed user apps killed every 30s ----
-    private fun killBackgroundSweep() {
-        val now = System.currentTimeMillis()
-        if (now - lastKillAt < 30_000L) return
-        lastKillAt = now
-        val keep = essentials() + Prefs.whitelist(this)
-        val keepRoots = keep.map { root3(it) }.toSet()
-        Thread {
-            try {
-                val am = getSystemService(ACTIVITY_SERVICE)
-                    as ActivityManager
-                for (ai in packageManager.getInstalledApplications(0)) {
-                    val system = (ai.flags and
-                        android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-                    if (!system && ai.packageName !in keep &&
-                        root3(ai.packageName) !in keepRoots) {
-                        try {
-                            am.killBackgroundProcesses(ai.packageName)
-                        } catch (e: Exception) {
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                Prefs.recordError(this, "killSweep", e)
-            }
-        }.start()
-    }
-
     // ---- window classification ----
     private fun essentials(): Set<String> {
         val now = System.currentTimeMillis()
-        if (now - essentialsCacheAt > 60_000L) {
+        if (now - essentialsCacheAt > 300_000L) {
             essentialsCacheAt = now
             essentialsCache = Util.essentials(this)
         }
@@ -733,10 +763,18 @@ class DangerService : AccessibilityService() {
      * in the shade never false-blocks.
      */
     private fun powerTextVisible(): Boolean {
+        val nowP = System.currentTimeMillis()
+        if (nowP - lastPowerTextAt < 1_000L) return lastPowerTextResult
+        lastPowerTextAt = nowP
+        lastPowerTextResult = powerTextVisibleNow()
+        return lastPowerTextResult
+    }
+
+    private fun powerTextVisibleNow(): Boolean {
         return try {
             val root = rootInActiveWindow ?: return false
             val texts = StringBuilder()
-            var budget = 160
+            var budget = 80
             fun walk(node: AccessibilityNodeInfo?) {
                 if (node == null || budget-- <= 0) return
                 node.text?.let { texts.append(it).append(' ') }
