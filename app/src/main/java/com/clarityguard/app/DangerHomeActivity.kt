@@ -1,6 +1,9 @@
 package com.clarityguard.app
 
 import android.app.ActivityManager
+import android.app.admin.DevicePolicyManager
+import android.appwidget.AppWidgetHost
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -46,6 +49,8 @@ class DangerHomeActivity : AppCompatActivity() {
     private var wasActive = false
     private var lastLaunchAt = 0L
     private var detector: GestureDetector? = null
+    private var widgetHost: AppWidgetHost? = null
+    private var widgetArea: LinearLayout? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -57,6 +62,7 @@ class DangerHomeActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
+        widgetHost = Widgets.host(this)
         setContentView(buildUi())
         setupPaging()
         showPage(0)
@@ -68,16 +74,45 @@ class DangerHomeActivity : AppCompatActivity() {
         super.onResume()
         if (Prefs.dangerActive(this)) {
             wasActive = true
-            maybeStartLockTask()
+            // v2.1: screen pinning BLOCKED allowed apps (MX Player
+            // would not open). Normal install: never pin, and unpin
+            // any legacy v2.0 pin. Device Owner lock-task only.
+            if (Util.isDeviceOwner(this)) maybeStartLockTask()
+            else stopLockTaskQuietly()
             rebuildApps()
+            rebuildWidgets()
         }
+        try { widgetHost?.startListening() } catch (e: Exception) {}
         handler.removeCallbacks(ticker)
         handler.post(ticker)
     }
 
     override fun onPause() {
         handler.removeCallbacks(ticker)
+        try { widgetHost?.stopListening() } catch (e: Exception) {}
         super.onPause()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(
+        requestCode: Int, resultCode: Int, data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val host = widgetHost ?: return
+        Widgets.onResult(this, requestCode, resultCode, data, host) {
+            rebuildWidgets()
+        }
+    }
+
+    private fun rebuildWidgets() {
+        val area = widgetArea ?: return
+        val host = widgetHost ?: return
+        try {
+            area.removeAllViews()
+            area.addView(Widgets.buildArea(this, host) { rebuildWidgets() })
+        } catch (e: Exception) {
+            Prefs.recordError(this, "rebuildWidgets", e)
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -123,10 +158,11 @@ class DangerHomeActivity : AppCompatActivity() {
         }
         // Page 1
         page1 = column()
-        tvClock = text("", 64f).apply {
-            typeface = android.graphics.Typeface.create(
-                "sans-serif-light", android.graphics.Typeface.NORMAL
-            )
+        // Digital design: monospace segment-style clock with seconds.
+        tvClock = text("", 56f, bold = true).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            letterSpacing = 0.04f
+            includeFontPadding = false
         }
         tvDate = text("", 15f, Color.parseColor("#AEAEB2"))
         tvBattery = text("", 17f, Color.parseColor("#30D158"), bold = true)
@@ -138,7 +174,9 @@ class DangerHomeActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT, 10
             ).apply { setMargins(60, 28, 60, 12) }
         }
-        tvRemaining = text("", 19f, bold = true)
+        tvRemaining = text("", 19f, bold = true).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
         tvMeta = text("", 13f, Color.parseColor("#8E8E93"))
         page1.addView(tvClock)
         page1.addView(tvDate)
@@ -172,6 +210,31 @@ class DangerHomeActivity : AppCompatActivity() {
             .apply { id = ID_PAGE2_META })
         page2.addView(Toggles.build(this))
         page2.addView(Toggles.brightness(this))
+        page2.addView(lockScreenButton())
+        page2.addView(text("Widgets", 13f,
+            Color.parseColor("#8E8E93")).apply {
+            setPadding(0, 20, 0, 4)
+        })
+        widgetArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        page2.addView(ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            addView(widgetArea)
+        })
+        page2.addView(text("+ Add Widget", 15f, bold = true).apply {
+            setPadding(0, 14, 0, 14)
+            isClickable = true
+            setOnClickListener {
+                widgetHost?.let { Widgets.startPick(this@DangerHomeActivity, it) }
+            }
+        })
         page2.addView(text("More allowed apps", 13f,
             Color.parseColor("#8E8E93")).apply {
             setPadding(0, 24, 0, 8)
@@ -267,8 +330,10 @@ class DangerHomeActivity : AppCompatActivity() {
 
     private fun launchApp(pkg: String, label: String) {
         val now = System.currentTimeMillis()
-        if (now - lastLaunchAt < 1_000L) return // rapid taps: nothing
+        if (now - lastLaunchAt < 500L) return // rapid taps: nothing
         lastLaunchAt = now
+        // Legacy pin (v2.0) blocks other apps: unpin before launch.
+        if (!Util.isDeviceOwner(this)) stopLockTaskQuietly()
         val launch = packageManager.getLaunchIntentForPackage(pkg)
         if (launch == null) {
             toast("$label cannot be opened from here.")
@@ -278,6 +343,49 @@ class DangerHomeActivity : AppCompatActivity() {
             startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
             toast("Could not open $label.")
+        }
+    }
+
+    /** Lock the device now; waking returns straight to Danger. */
+    private fun lockScreenButton(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, 14, 0, 14)
+            isClickable = true
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = Util.dp(this@DangerHomeActivity, 20).toFloat()
+                setColor(Color.parseColor("#1C1C1E"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(8, 8, 8, 8) }
+            setOnClickListener { lockNow() }
+        }
+        row.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_lock)
+            layoutParams = LinearLayout.LayoutParams(
+                Util.dp(this@DangerHomeActivity, 24),
+                Util.dp(this@DangerHomeActivity, 24)
+            )
+        })
+        row.addView(text("  Lock screen", 15f, bold = true))
+        return row
+    }
+
+    private fun lockNow() {
+        try {
+            if (!Util.isDeviceAdmin(this)) {
+                toast("Enable Device Admin in setup to use Lock screen.")
+                return
+            }
+            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE)
+                as DevicePolicyManager
+            dpm.lockNow()
+        } catch (e: Exception) {
+            Prefs.recordError(this, "lockNow", e)
+            toast("Could not lock the screen.")
         }
     }
 
@@ -323,7 +431,7 @@ class DangerHomeActivity : AppCompatActivity() {
         val remaining = Prefs.dangerEnd(this) - System.currentTimeMillis()
         if (remaining > 0) {
             wasActive = true
-            tvClock.text = Util.clockShort()
+            tvClock.text = Util.clockDigital() + " " + Util.amPm()
             tvDate.text = Util.dateLine() + " - Dhaka"
             tvBattery.text = Util.batteryText(this)
             tvRemaining.text = "Danger Lock ends in " +
@@ -374,7 +482,17 @@ class DangerHomeActivity : AppCompatActivity() {
             if (am.lockTaskModeState !=
                 ActivityManager.LOCK_TASK_MODE_NONE
             ) return
-            if (Util.isDeviceOwner(this) || Prefs.pinScreen(this)) {
+            if (Util.isDeviceOwner(this)) {
+                try {
+                    val dpm = getSystemService(
+                        Context.DEVICE_POLICY_SERVICE
+                    ) as DevicePolicyManager
+                    dpm.setLockTaskPackages(
+                        ComponentName(this, DeviceAdminReceiver::class.java),
+                        (Prefs.whitelist(this) + packageName).toTypedArray()
+                    )
+                } catch (e: Exception) {
+                }
                 startLockTask()
             }
         } catch (e: Exception) {

@@ -79,6 +79,16 @@ object Prefs {
         prefs(ctx).edit().putBoolean("danger_allow_sms", v).commit()
     }
 
+    // ---- Widgets (Danger page 2) ----
+    fun widgetIds(ctx: Context): Set<Int> =
+        (prefs(ctx).getString("danger_widget_ids", "") ?: "")
+            .split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+    fun setWidgetIds(ctx: Context, ids: Set<Int>) {
+        prefs(ctx).edit()
+            .putString("danger_widget_ids", ids.joinToString(","))
+            .commit()
+    }
+
     // ---- Quick-toggle panel grace / data intent ----
     // Set only by tapping our own Data/Wi-Fi tile. The system panel is
     // exempt from blocking inside this window; nothing else is.

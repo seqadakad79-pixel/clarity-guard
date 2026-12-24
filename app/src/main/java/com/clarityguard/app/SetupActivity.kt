@@ -54,6 +54,15 @@ class MainActivity : AppCompatActivity() {
         if (::root.isInitialized) build()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(
+        requestCode: Int, resultCode: Int, data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+        Widgets.onResult(this, requestCode, resultCode, data,
+            Widgets.host(this)) { if (::root.isInitialized) build() }
+    }
+
     private fun redirectIfDanger(): Boolean {
         if (!Prefs.dangerActive(this)) return false
         startActivity(
@@ -252,9 +261,17 @@ class MainActivity : AppCompatActivity() {
         danger.addView(switchRow(
             "Allow SMS app", Prefs.allowSms(this)
         ) { Prefs.setAllowSms(this, it) })
-        danger.addView(switchRow(
-            "Pin Danger screen (stronger)", Prefs.pinScreen(this)
-        ) { Prefs.setPinScreen(this, it) })
+        // v2.1: Pin toggle REMOVED - screen pinning blocked allowed
+        // apps from opening. Enforcement + Home app is the lock.
+        danger.addView(button("Add widget to Danger screen") {
+            Widgets.startPick(this, Widgets.host(this))
+        })
+        danger.addView(label(
+            Prefs.widgetIds(this).size.toString() +
+                " widget(s) on Danger page 2. Long-press a widget " +
+                "there to remove it.", 13f,
+            color = Color.parseColor("#5F6B7A")
+        ))
         danger.addView(button(
             if (Prefs.hasPin(this)) "Change PIN" else "Set PIN"
         ) { pinDialog(setNew = true) })
@@ -313,13 +330,10 @@ class MainActivity : AppCompatActivity() {
                 "phone turns off, Danger resumes after restart until " +
                 "the timer ends."
         } else ""
-        val strongWarn = if (!Util.isDefaultHome(this) ||
-            !Prefs.pinScreen(this)
-        ) {
-            "\n\nSTRONGLY RECOMMENDED: set Clarity Guard as Home app " +
-                "and turn on Pin Danger screen. Without them Android " +
-                "can briefly flash the old home screen (Danger pulls " +
-                "you back, but the flash remains)."
+        val strongWarn = if (!Util.isDefaultHome(this)) {
+            "\n\nSTRONGLY RECOMMENDED: set Clarity Guard as Home app. " +
+                "Without it Android can briefly flash the old home " +
+                "screen (Danger pulls you back, but the flash remains)."
         } else ""
         val builder = AlertDialog.Builder(this)
             .setTitle("Start Danger Lock?")
@@ -336,11 +350,9 @@ class MainActivity : AppCompatActivity() {
                 } else doStart(minutes)
             }
             .setNegativeButton("Cancel", null)
-        if (!Util.isDefaultHome(this) || !Prefs.pinScreen(this)) {
-            builder.setNeutralButton("Pin + Set Home first") { _, _ ->
-                Prefs.setPinScreen(this, true)
-                if (!Util.isDefaultHome(this)) openHomeSettings()
-                else toast("Pin is ON. Now start Danger Lock.")
+        if (!Util.isDefaultHome(this)) {
+            builder.setNeutralButton("Set Home first") { _, _ ->
+                openHomeSettings()
                 build()
             }
         }

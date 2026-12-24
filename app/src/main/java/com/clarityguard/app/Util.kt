@@ -25,6 +25,15 @@ object Util {
     fun clockShort(): String =
         SimpleDateFormat("h:mm", Locale.US).apply { timeZone = dhaka }
             .format(Date())
+    /** Digital clock HH:MM:SS (Dhaka) for the Danger screen. */
+    fun clockDigital(): String =
+        SimpleDateFormat("hh:mm:ss", Locale.US).apply { timeZone = dhaka }
+            .format(Date())
+    fun amPm(): String =
+        SimpleDateFormat("a", Locale.US).apply { timeZone = dhaka }
+            .format(Date())
+    fun dp(ctx: Context, v: Int): Int =
+        (v * ctx.resources.displayMetrics.density).toInt()
     fun dateLine(): String =
         SimpleDateFormat("EEE, d MMM", Locale.US).apply { timeZone = dhaka }
             .format(Date())

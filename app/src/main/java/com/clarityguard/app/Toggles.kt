@@ -39,33 +39,46 @@ object Toggles {
         return true
     }
 
-    /** Row of 4 flat ColorOS-style tiles. [compact] = page-1 row. */
+    /**
+     * Row of exactly 4 fixed rounded-square tiles (Data/Wi-Fi/BT/Light).
+     * v2.1 fix: the old refresh replaced ONE tile with a whole new ROW,
+     * nesting rows inside rows - tiles duplicated and squeezed into
+     * ovals with wrapped text ("Bluet ooth"). Now each tile refreshes
+     * its own state views in place; nothing is ever re-added.
+     * Layout math (720px-wide Oppo A31, density ~2): page padding
+     * 36px x2 + tile margins 8px x4 -> tile ~160px = 80dp wide,
+     * fixed 92dp tall, 26dp icon, single-line 12sp label. No squeeze.
+     */
     fun build(ctx: Context, compact: Boolean = false): View {
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
-        val tiles = listOf(
-            tile(ctx, R.drawable.ic_data, "Data", dataOn(ctx)) {
+        val defs = listOf(
+            TileDef(R.drawable.ic_data, "Data", { dataOn(ctx) }) {
                 openDataPanel(ctx)
             },
-            tile(ctx, R.drawable.ic_wifi, "Wi-Fi", wifiOn(ctx)) {
+            TileDef(R.drawable.ic_wifi, "Wi-Fi", { wifiOn(ctx) }) {
                 toggleWifi(ctx)
             },
-            tile(ctx, R.drawable.ic_bluetooth, "Bluetooth", btOn(ctx)) {
+            TileDef(R.drawable.ic_bluetooth, "BT", { btOn(ctx) }) {
                 toggleBluetooth(ctx)
             },
-            tile(ctx, R.drawable.ic_torch, "Light", torchOn) {
+            TileDef(R.drawable.ic_torch, "Light", { torchOn }) {
                 toggleTorch(ctx)
             }
         )
-        for (t in tiles) {
+        for (d in defs) {
             row.addView(
-                t,
+                tile(ctx, d),
                 LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                    0, Util.dp(ctx, 92), 1f
                 ).apply {
-                    val m = if (compact) 4 else 6
+                    val m = Util.dp(ctx, 4)
                     setMargins(m, m, m, m)
                 }
             )
@@ -73,56 +86,63 @@ object Toggles {
         return row
     }
 
-    private fun tile(
-        ctx: Context, iconRes: Int, label: String, on: Boolean,
-        action: () -> Unit
-    ): View {
+    private class TileDef(
+        val iconRes: Int, val label: String,
+        val state: () -> Boolean, val action: () -> Unit
+    )
+
+    private fun tile(ctx: Context, def: TileDef): View {
+        val stateText = TextView(ctx).apply {
+            textSize = 11f
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(8, 18, 8, 14)
-            background = GradientDrawable().apply {
-                cornerRadius = 36f
-                setColor(if (on) Color.parseColor("#123B2A")
-                         else Color.parseColor("#1C1C1E"))
-            }
+            setPadding(4, Util.dp(ctx, 10), 4, Util.dp(ctx, 8))
             isClickable = true
-            setOnClickListener {
-                if (debounced()) {
-                    action()
-                    // Refresh tile states shortly after the action.
-                    postDelayed({
-                        (parent as? LinearLayout)?.let { row ->
-                            val fresh = build(ctx)
-                            val idx = row.indexOfChild(this)
-                            if (idx >= 0) {
-                                row.removeViewAt(idx)
-                                row.addView(fresh, idx)
-                            }
-                        }
-                    }, 900L)
-                }
-            }
         }
-        box.addView(ImageView(ctx).apply {
-            setImageResource(iconRes)
-            layoutParams = LinearLayout.LayoutParams(64, 64)
-        })
-        box.addView(TextView(ctx).apply {
-            text = label
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            gravity = Gravity.CENTER
-        })
-        box.addView(TextView(ctx).apply {
-            text = if (on) "On" else "Off"
-            setTextColor(
+        fun paint() {
+            val on = try { def.state() } catch (e: Exception) { false }
+            box.background = GradientDrawable().apply {
+                cornerRadius = Util.dp(ctx, 20).toFloat()
+                setColor(
+                    if (on) Color.parseColor("#123B2A")
+                    else Color.parseColor("#1C1C1E")
+                )
+            }
+            stateText.text = if (on) "On" else "Off"
+            stateText.setTextColor(
                 if (on) Color.parseColor("#30D158")
                 else Color.parseColor("#8E8E93")
             )
-            textSize = 11f
-            gravity = Gravity.CENTER
+        }
+        box.addView(ImageView(ctx).apply {
+            setImageResource(def.iconRes)
+            layoutParams = LinearLayout.LayoutParams(
+                Util.dp(ctx, 28), Util.dp(ctx, 28)
+            )
         })
+        box.addView(TextView(ctx).apply {
+            text = def.label
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            includeFontPadding = false
+        })
+        box.addView(stateText)
+        paint()
+        box.setOnClickListener {
+            if (debounced()) {
+                def.action()
+                // Refresh THIS tile only, in place (never rebuild rows).
+                box.postDelayed({ paint() }, 700L)
+                box.postDelayed({ paint() }, 1_800L)
+            }
+        }
         return box
     }
 

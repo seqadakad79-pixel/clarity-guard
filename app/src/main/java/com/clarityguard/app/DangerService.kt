@@ -2,7 +2,10 @@ package com.clarityguard.app
 
 import android.accessibilityservice.AccessibilityService
 import android.app.ActivityManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
@@ -59,6 +62,7 @@ class DangerService : AccessibilityService() {
     private var essentialsCache: Set<String> = emptySet()
     private var essentialsCacheAt = 0L
     private var launcherCache: Set<String>? = null
+    private var screenReceiver: BroadcastReceiver? = null
 
     // 300ms watchdog during Danger; idle heartbeat otherwise.
     private val watchdog = object : Runnable {
@@ -100,6 +104,7 @@ class DangerService : AccessibilityService() {
             running = true
             handler.post(watchdog)
         }
+        registerScreenReceiver()
         // Boot / service restart during Danger: go straight to Danger.
         if (Prefs.dangerActive(this)) launchDanger("service-start", "")
     }
@@ -108,6 +113,11 @@ class DangerService : AccessibilityService() {
 
     override fun onDestroy() {
         running = false
+        try {
+            screenReceiver?.let { unregisterReceiver(it) }
+        } catch (e: Exception) {
+        }
+        screenReceiver = null
         handler.removeCallbacks(watchdog)
         removeOverlay()
         super.onDestroy()
@@ -132,6 +142,41 @@ class DangerService : AccessibilityService() {
         }
     }
 
+    /**
+     * Lock system: screen off/on or unlock during Danger returns
+     * straight to the Danger screen. (Hardware power-off/restart
+     * cannot be stopped by any app; after reboot BootReceiver +
+     * service-start return to Danger while time remains.)
+     */
+    private fun registerScreenReceiver() {
+        if (screenReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent?) {
+                try {
+                    if (!Prefs.dangerActive(ctx)) return
+                    when (intent?.action) {
+                        Intent.ACTION_SCREEN_ON,
+                        Intent.ACTION_USER_PRESENT ->
+                            launchDanger("wake", "")
+                        Intent.ACTION_SCREEN_OFF -> removeOverlay()
+                    }
+                } catch (e: Exception) {
+                    Prefs.recordError(ctx, "screenReceiver", e)
+                }
+            }
+        }
+        try {
+            registerReceiver(receiver, IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
+            })
+            screenReceiver = receiver
+        } catch (e: Exception) {
+            Prefs.recordError(this, "registerScreen", e)
+        }
+    }
+
     /** The whole state machine. [pkg] is a foreground window. */
     private fun evaluate(pkg: String, className: String) {
         if (!Prefs.dangerActive(this) || pkg == packageName) return
@@ -140,6 +185,12 @@ class DangerService : AccessibilityService() {
         // Exempt: system panel opened from our toggle (Data/Wi-Fi).
         if (Prefs.panelGraceActive(this) && isPanelWindow(pkg, cls)) {
             if (Prefs.dataIntentActive(this)) autoClickDataSwitch()
+            return
+        }
+        // Power menu during Danger: dismiss, back to Danger.
+        if (isPowerWindow(pkg, cls)) {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            launchDanger("power-menu", pkg)
             return
         }
         // Shade / quick settings: collapse immediately.
@@ -156,7 +207,12 @@ class DangerService : AccessibilityService() {
             essentials().contains(pkg)
         if (allowed && !isLauncher(pkg) && !isSettings(pkg) &&
             !isRecents(pkg, cls)
-        ) return
+        ) {
+            // Allowed app foreground: overlay must NEVER cover it
+            // (v2.0 overlay could sit over MX Player eating taps).
+            removeOverlay()
+            return
+        }
 
         // Everything else: launcher (Home), recents, settings,
         // systemui windows, any non-allowed app -> Danger screen.
@@ -214,7 +270,7 @@ class DangerService : AccessibilityService() {
                         cls.contains("navigationbar") ||
                         cls.contains("keyguard")))
                 if (safe) {
-                    if (fg == packageName) removeOverlay()
+                    removeOverlay()
                     return@Runnable
                 }
                 // Still outside: cover + relaunch, repeat via verify.
@@ -416,6 +472,16 @@ class DangerService : AccessibilityService() {
             "notificationshade", "quicksettings", "qspanel", "panelview",
             "notificationpanel", "shade", "controlcenter", "qscontainer",
             "quicksetting", "statusbarwindow", "expandable"
+        ).any { cls.contains(it) }
+    }
+
+    private fun isPowerWindow(pkg: String, cls: String): Boolean {
+        if (!isSystemUi(pkg) && !pkg.contains("power") &&
+            pkg != "android"
+        ) return false
+        return listOf(
+            "globalactions", "powerdialog", "powermenu",
+            "shutdown", "restartdialog", "poweroff"
         ).any { cls.contains(it) }
     }
 
