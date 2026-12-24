@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application") version "8.5.2" apply false
     id("org.jetbrains.kotlin.android") version "1.9.24" apply false
@@ -7,7 +9,7 @@ plugins {
 gradle.buildFinished {
     val failure = this.failure
     if (failure != null) {
-        val errFile = java.io.File("/tmp/kotlin-errors.txt")
+        val errFile = File("/tmp/kotlin-errors.txt")
         if (errFile.exists()) {
             errFile.readLines().distinct().take(15).forEach {
                 println("::error::KOTLINERR " + it.take(850))

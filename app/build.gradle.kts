@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -44,10 +46,8 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
         val lines = msg.toString().lines()
             .filter { it.startsWith("e:") && !it.contains("::error::") }
         if (lines.isNotEmpty()) {
-            java.io.File("/tmp/kotlin-errors.txt")
-                .appendText(lines.joinToString("
-") + "
-")
+            File("/tmp/kotlin-errors.txt")
+                .appendText(lines.joinToString(separator = "\n") + "\n")
         }
     }
     logging.addStandardOutputListener(listener)
