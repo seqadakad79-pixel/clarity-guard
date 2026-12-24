@@ -122,6 +122,22 @@ object Prefs {
             .apply()
     }
 
+    // ---- Adult Site Block (v3.7, default ON) ----
+    fun adultBlock(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("adult_block", true)
+    fun setAdultBlock(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("adult_block", on).commit()
+    }
+    fun recordAdultBlocked(ctx: Context, host: String) {
+        val p = prefs(ctx)
+        p.edit()
+            .putInt("adult_blocked_count",
+                p.getInt("adult_blocked_count", 0) + 1)
+            .putString("adult_blocked_last", host).apply()
+    }
+    fun adultBlockedCount(ctx: Context): Int =
+        prefs(ctx).getInt("adult_blocked_count", 0)
+
     // ---- Launch grace: user tapped an allowed app ----
     // For 10s the service must not bounce the launch (splash/ad
     // activities, transient system windows). Only a launcher,

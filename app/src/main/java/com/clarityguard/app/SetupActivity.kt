@@ -710,10 +710,29 @@ class MainActivity : Activity() {
                 userInfoDialog(firstTime = false)
             }
         ))
+        val adultOn = Prefs.adultBlock(this)
+        root.addView(featureRow(
+            featureCard(R.drawable.ic_dg_danger,
+                if (adultOn) "#FEE2E2" else "#E5E7EB",
+                "Adult Block",
+                if (adultOn) "ON - 5.1M sites" else "OFF",
+                if (adultOn) "#DC2626" else "#6B7280") {
+                Prefs.setAdultBlock(this, !adultOn)
+                DangerService.wakeAdult()
+                toast(if (!adultOn)
+                    "Adult Block ON" else "Adult Block OFF")
+                build()
+            },
+            featureCard(R.drawable.ic_dg_support, "#E0F2FE",
+                "Support", AdminApi.ADMIN_PHONE_DISPLAY,
+                "#0284C7") {
+                goTab("support")
+            }
+        ))
         root.addView(featureRow(
             featureCard(R.drawable.ic_dg_update, "#DBEAFE",
                 "Update",
-                if (upd != null) upd.first + " available" else "v3.6",
+                if (upd != null) upd.first + " available" else "v3.7",
                 "#2563EB") {
                 if (upd != null)
                     Updater.startUpdate(this) { build() }
@@ -733,9 +752,8 @@ class MainActivity : Activity() {
                     }
                 }
             },
-            featureCard(R.drawable.ic_dg_support, "#E0F2FE",
-                "Support", AdminApi.ADMIN_PHONE_DISPLAY,
-                "#0284C7") {
+            featureCard(R.drawable.ic_dg_profile, "#FFE4E6",
+                "Created by", "Ruhan", "#E11D48") {
                 goTab("support")
             }
         ))
@@ -1039,7 +1057,8 @@ class MainActivity : Activity() {
 
     private fun diagnosticsLine(): String {
         val acc = if (Util.accessibilityEnabled(this)) "ON" else "OFF"
-        return "v3.6  •  Accessibility $acc  •  Blocked " +
+        return "v3.7  •  Accessibility $acc  •  Adult blocked " +
+            Prefs.adultBlockedCount(this) + "  •  Blocked " +
             Prefs.escapeCount(this) +
             (if (Prefs.lastError(this).isEmpty()) ""
              else "  •  " + Prefs.lastError(this))

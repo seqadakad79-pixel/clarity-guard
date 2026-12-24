@@ -67,6 +67,14 @@
             android:noHistory="false"
             android:theme="@style/Theme.ClarityGuard.Danger" />
 
+        <activity
+            android:name=".AdultBlockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Adult Site Blocked"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.ClarityGuard.Danger" />
+
         <service
             android:name=".NotifService"
             android:exported="true"

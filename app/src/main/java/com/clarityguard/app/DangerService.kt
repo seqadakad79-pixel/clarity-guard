@@ -83,6 +83,28 @@ class DangerService : AccessibilityService() {
     private var lastPowerTextAt = 0L
     private var lastPowerTextResult = false
     @Volatile private var adminPollInFlight = false
+    // v3.7 Adult Block: browser-only URL poll (1.5s) while a
+    // browser is foreground. No content-change flood (v3.2 hang
+    // cause), no load at all when no browser is open.
+    private var browserPkg = ""
+    private var lastAdultBlockAt = 0L
+    private var lastAdultHost = ""
+    private val browserPoll = object : Runnable {
+        override fun run() {
+            try {
+                if (browserPkg.isEmpty() ||
+                    !Prefs.adultBlock(this@DangerService)
+                ) return
+                checkBrowserUrl()
+            } catch (e: Exception) {
+                Prefs.recordError(this@DangerService,
+                    "adultPoll", e)
+            }
+            if (browserPkg.isNotEmpty()) {
+                handler.postDelayed(this, 1500L)
+            }
+        }
+    }
 
     // v3.2: 600ms watchdog during Danger (backup only,
     // enforcement is event-driven); 30s near-passive tick OFF.
@@ -151,6 +173,12 @@ class DangerService : AccessibilityService() {
             // Boot / service restart during Danger.
             startWatchdog()
             launchDanger("service-start", "")
+        } else if (Prefs.adultBlock(this)) {
+            // Danger OFF + Adult Block ON: window-state events
+            // only (lightweight), no watchdog/polling/network.
+            setEventTypes(
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+            AdultBlock.ensureLoaded(this)
         } else {
             // OFF: fully passive, zero background load.
             stopAllLoad()
@@ -185,14 +213,110 @@ class DangerService : AccessibilityService() {
         screenReceiver = null
         cancelPendingRelaunch()
         removeOverlay()
+        // v3.7: Adult Block ON keeps window-state events only
+        // (browser detection); everything else stays stopped.
+        // Adult OFF + Danger OFF = events 0, zero load (v3.2).
+        if (Prefs.adultBlock(this) &&
+            !Prefs.dangerActive(this)
+        ) {
+            setEventTypes(
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+        } else if (!Prefs.adultBlock(this)) {
+            stopBrowserPoll()
+            setEventTypes(0)
+        }
+    }
+
+    private fun setEventTypes(types: Int) {
         try {
             val info = serviceInfo
-            if (info != null && info.eventTypes != 0) {
-                info.eventTypes = 0
+            if (info != null && info.eventTypes != types) {
+                info.eventTypes = types
                 serviceInfo = info
             }
         } catch (e: Exception) {
         }
+    }
+
+    private fun startBrowserPoll(pkg: String) {
+        if (!Prefs.adultBlock(this)) return
+        AdultBlock.ensureLoaded(this)
+        if (browserPkg == pkg) return
+        browserPkg = pkg
+        handler.removeCallbacks(browserPoll)
+        handler.postDelayed(browserPoll, 700L)
+    }
+
+    private fun stopBrowserPoll() {
+        browserPkg = ""
+        handler.removeCallbacks(browserPoll)
+    }
+
+    private fun checkBrowserUrl() {
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != browserPkg) {
+            stopBrowserPoll()
+            return
+        }
+        var host: String? = null
+        for (id in AdultBlock.URL_IDS) {
+            try {
+                val nodes = root.findAccessibilityNodeInfosByViewId(id)
+                for (n in nodes) {
+                    val txt = n.text?.toString() ?: continue
+                    host = AdultBlock.extractHost(txt)
+                    if (host != null) break
+                }
+            } catch (e: Exception) {
+            }
+            if (host != null) break
+        }
+        // Fallback: scan visible texts for a domain (some
+        // browsers hide the url bar id). Bounded depth/count.
+        if (host == null) host = scanForHost(root, 0, intArrayOf(0))
+        val h = host ?: return
+        if (!AdultBlock.isBlocked(this, h)) return
+        val now = System.currentTimeMillis()
+        if (h == lastAdultHost && now - lastAdultBlockAt < 4000L) {
+            return
+        }
+        lastAdultHost = h
+        lastAdultBlockAt = now
+        Prefs.recordAdultBlocked(this, h)
+        trail(browserPkg, "adult-blocked:$h")
+        // Leave the adult page first, then show block screen.
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        handler.postDelayed({
+            try {
+                startActivity(
+                    Intent(this, AdultBlockActivity::class.java)
+                        .putExtra("host", h)
+                        .addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                )
+            } catch (e: Exception) {
+                Prefs.recordError(this, "adultBlockUi", e)
+            }
+        }, 350L)
+    }
+
+    private fun scanForHost(
+        node: AccessibilityNodeInfo, depth: Int, count: IntArray
+    ): String? {
+        if (depth > 6 || count[0] > 120) return null
+        count[0]++
+        val txt = node.text?.toString()
+        if (!txt.isNullOrEmpty() && txt.length < 120) {
+            AdultBlock.extractHost(txt)?.let { return it }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            scanForHost(child, depth + 1, count)?.let { return it }
+        }
+        return null
     }
 
     companion object {
@@ -201,6 +325,19 @@ class DangerService : AccessibilityService() {
         /** Called when Danger starts (Warning screen). */
         fun wake() {
             instance?.startWatchdog()
+        }
+
+        /** Adult Block toggle changed in setup. */
+        fun wakeAdult() {
+            val s = instance ?: return
+            if (Prefs.adultBlock(s)) {
+                s.setEventTypes(
+                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+                AdultBlock.ensureLoaded(s)
+            } else {
+                s.stopBrowserPoll()
+                if (!Prefs.dangerActive(s)) s.stopAllLoad()
+            }
         }
     }
 
@@ -248,6 +385,7 @@ class DangerService : AccessibilityService() {
         }
         screenReceiver = null
         handler.removeCallbacks(watchdog)
+        stopBrowserPoll()
         removeOverlay()
         super.onDestroy()
     }
@@ -258,8 +396,30 @@ class DangerService : AccessibilityService() {
             // v3.2: OFF first - old order ran clearTempAllow()
             // (a prefs disk write) on EVERY event from our own
             // app, including the content-change flood.
-            if (!Prefs.dangerActive(this)) return
             val pkg = event.packageName?.toString() ?: return
+            if (!Prefs.dangerActive(this)) {
+                // Danger OFF: Adult Block only. Browser ->
+                // start URL poll; anything else -> stop it.
+                if (event.eventType ==
+                    AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                    Prefs.adultBlock(this)
+                ) {
+                    if (AdultBlock.isBrowser(pkg)) {
+                        startBrowserPoll(pkg)
+                    } else if (pkg != packageName) {
+                        stopBrowserPoll()
+                    }
+                }
+                return
+            }
+            // Danger ON: adult check also inside allowed browser.
+            if (event.eventType ==
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                Prefs.adultBlock(this) &&
+                AdultBlock.isBrowser(pkg)
+            ) {
+                startBrowserPoll(pkg)
+            }
             if (pkg == packageName) {
                 // Back on Danger screen: temporary WhatsApp
                 // allowance ends (v2.6 contact-admin).
