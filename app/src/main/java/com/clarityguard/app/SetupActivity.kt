@@ -24,7 +24,6 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import android.app.Activity
 
 /**
  * Setup screen (v2.0, Danger-only): permission checklist, allowed
