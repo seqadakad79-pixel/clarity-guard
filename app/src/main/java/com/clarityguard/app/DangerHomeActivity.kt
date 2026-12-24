@@ -47,7 +47,7 @@ class DangerHomeActivity : Activity() {
     private lateinit var tvClock: TextView
     private lateinit var tvDate: TextView
     private lateinit var tvBattery: TextView
-    private lateinit var snake: SnakeProgressView
+    private lateinit var pulse: PulseRippleView
     private var currentPage = 0
     private var wasActive = false
     private var finishingOff = false
@@ -179,20 +179,19 @@ class DangerHomeActivity : Activity() {
         }
         tvDate = text("", 13f, Color.parseColor("#AEAEB2"))
         tvBattery = text("", 14f, Color.parseColor("#30D158"), bold = true)
-        // v2.5 (Sakib): NO countdown text (it flickered ugly).
-        // Only a long snake loading animation, Google-style:
-        // a flowing wavy gradient line whose bright length is
-        // the remaining proportion, slithering continuously.
-        snake = SnakeProgressView(this).apply {
+        // v2.7 (Sakib chose option 4 "Pulse Ripple"): NO
+        // countdown text. Pulsing shield, expanding ripple
+        // rings, thin long gradient progress bar = remaining.
+        pulse = PulseRippleView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                Util.dp(this@DangerHomeActivity, 26)
-            ).apply { setMargins(24, 30, 24, 6) }
+                Util.dp(this@DangerHomeActivity, 205)
+            ).apply { setMargins(12, 10, 12, 2) }
         }
         page1.addView(tvClock)
         page1.addView(tvDate)
         page1.addView(tvBattery)
-        page1.addView(snake)
+        page1.addView(pulse)
         page1.addView(notifBox())
         // Allowed apps centered vertically in the remaining
         // space (v2.4, Sakib): clock top, apps middle, slogan
@@ -574,7 +573,7 @@ class DangerHomeActivity : Activity() {
             tvClock.text = Util.clockDigital() + " " + Util.amPm()
             tvDate.text = Util.dateLine() + " - Dhaka"
             tvBattery.text = Util.batteryText(this)
-            snake.setTimes(
+            pulse.setTimes(
                 Prefs.dangerEnd(this), Prefs.dangerTotalMs(this)
             )
             return true
@@ -648,31 +647,49 @@ class DangerHomeActivity : Activity() {
 }
 
 /**
- * Long snake loading animation (v2.5, Sakib: Google-style snake
- * loading in long/linear form, no countdown text). A wavy
- * gradient line slithers continuously; the bright portion's
- * length is the remaining-time proportion, the elapsed portion
- * stays dim, and a glowing head marks the boundary. Fraction is
- * computed from the wall clock every frame, so motion is smooth
- * with no per-second jumps. Animates only while visible.
+ * Pulse Ripple animation (v2.7, Sakib chose option 4 from the
+ * design images): a glowing gradient shield pulses in the
+ * centre, ripple rings expand and fade around it, and a thin
+ * long gradient progress bar below shows the remaining-time
+ * proportion. No countdown text. Fraction comes from the wall
+ * clock every frame (smooth, no per-second jumps); animates
+ * only while visible, so battery cost stays low.
  */
-class SnakeProgressView(ctx: Context) : View(ctx) {
+class PulseRippleView(ctx: Context) : View(ctx) {
     private var endAt = 0L
     private var totalMs = 0L
     private var running = false
-    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
     }
-    private val snakePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val shieldFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.parseColor("#7DD3FC")
+    }
+    private val shieldStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val checkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.WHITE
+    }
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#F0ABFC")
     }
     private val path = Path()
+    private val rect = RectF()
+    private val ringColors = intArrayOf(
+        Color.parseColor("#38BDF8"),
+        Color.parseColor("#818CF8"),
+        Color.parseColor("#E879F9")
+    )
 
     fun setTimes(end: Long, total: Long) {
         endAt = end
@@ -699,39 +716,92 @@ class SnakeProgressView(ctx: Context) : View(ctx) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val cy = h / 2f
-        val amp = h * 0.30f
-        val stroke = h * 0.20f
-        val remaining = endAt - System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        val remaining = endAt - now
         val fraction = if (totalMs > 0L) {
             (remaining.toFloat() / totalMs.toFloat())
                 .coerceIn(0f, 1f)
         } else 1f
-        val headX = w * fraction
-        // Slither phase: one full wave travel every ~1.6s.
-        val phase = (System.currentTimeMillis() % 1600L) / 1600f *
+        val cx = w / 2f
+        val barH = h * 0.035f
+        val barY = h - barH - h * 0.04f
+        val cy = barY * 0.52f
+        val shieldR = minOf(w, barY) * 0.20f
+        // Pulse: gentle 1.8s breathing scale for the shield.
+        val pulsePhase = (now % 1800L) / 1800f *
             (2f * Math.PI.toFloat())
-        val waves = 6f
-        fun waveY(x: Float): Float =
-            cy + amp * kotlin.math.sin(
-                (x / w) * waves * 2f * Math.PI.toFloat() - phase
-            )
-        // Dim full-length track wave (elapsed part shows through).
-        trackPaint.strokeWidth = stroke
-        trackPaint.color = Color.parseColor("#26262E")
-        path.reset()
-        var x = 0f
-        path.moveTo(0f, waveY(0f))
-        while (x < w) {
-            x = minOf(w, x + 6f)
-            path.lineTo(x, waveY(x))
+        val pulse = 1f + 0.06f * kotlin.math.sin(pulsePhase)
+        val sr = shieldR * pulse
+        // Expanding ripple rings: 3 rings, staggered, fading
+        // as they grow from the shield to the edge.
+        val maxR = minOf(cx, barY * 0.62f)
+        for (i in 0..2) {
+            val t = ((now % 2700L) / 2700f + i / 3f) % 1f
+            val r = sr * 1.25f + (maxR - sr * 1.25f) * t
+            ringPaint.color = ringColors[i]
+            ringPaint.alpha = ((1f - t) * 170f).toInt()
+            ringPaint.strokeWidth = h * 0.008f + (1f - t) * h * 0.006f
+            canvas.drawCircle(cx, cy, r, ringPaint)
         }
-        canvas.drawPath(path, trackPaint)
-        // Bright snake over the remaining proportion.
-        if (headX > 2f) {
-            snakePaint.strokeWidth = stroke
-            snakePaint.shader = LinearGradient(
-                0f, 0f, w, 0f,
+        // Soft glow behind the shield.
+        glowPaint.alpha = 36
+        canvas.drawCircle(cx, cy, sr * 1.55f, glowPaint)
+        // Shield outline path (top point, curved sides, bottom
+        // point), scaled by the pulse.
+        path.reset()
+        path.moveTo(cx, cy - sr)
+        path.lineTo(cx + sr * 0.82f, cy - sr * 0.68f)
+        path.lineTo(cx + sr * 0.82f, cy + sr * 0.05f)
+        path.quadTo(
+            cx + sr * 0.82f, cy + sr * 0.72f, cx, cy + sr
+        )
+        path.quadTo(
+            cx - sr * 0.82f, cy + sr * 0.72f,
+            cx - sr * 0.82f, cy + sr * 0.05f
+        )
+        path.lineTo(cx - sr * 0.82f, cy - sr * 0.68f)
+        path.close()
+        shieldFill.shader = LinearGradient(
+            cx - sr, cy - sr, cx + sr, cy + sr,
+            intArrayOf(
+                Color.parseColor("#1D4ED8"),
+                Color.parseColor("#6D28D9"),
+                Color.parseColor("#DB2777")
+            ),
+            null, Shader.TileMode.CLAMP
+        )
+        shieldFill.alpha = 165
+        canvas.drawPath(path, shieldFill)
+        shieldStroke.shader = LinearGradient(
+            cx - sr, cy, cx + sr, cy,
+            intArrayOf(
+                Color.parseColor("#7DD3FC"),
+                Color.parseColor("#A5B4FC"),
+                Color.parseColor("#F9A8D4")
+            ),
+            null, Shader.TileMode.CLAMP
+        )
+        shieldStroke.strokeWidth = h * 0.016f
+        canvas.drawPath(path, shieldStroke)
+        // Check mark inside the shield.
+        checkPaint.strokeWidth = h * 0.022f
+        path.reset()
+        path.moveTo(cx - sr * 0.38f, cy + sr * 0.02f)
+        path.lineTo(cx - sr * 0.10f, cy + sr * 0.32f)
+        path.lineTo(cx + sr * 0.42f, cy - sr * 0.30f)
+        canvas.drawPath(path, checkPaint)
+        // Thin long gradient progress bar: remaining proportion.
+        val barL = w * 0.06f
+        val barR = w * 0.94f
+        barPaint.shader = null
+        barPaint.color = Color.parseColor("#26262E")
+        barPaint.alpha = 255
+        rect.set(barL, barY, barR, barY + barH)
+        canvas.drawRoundRect(rect, barH / 2f, barH / 2f, barPaint)
+        val fillR = barL + (barR - barL) * fraction
+        if (fillR > barL + 2f) {
+            barPaint.shader = LinearGradient(
+                barL, 0f, barR, 0f,
                 intArrayOf(
                     Color.parseColor("#38BDF8"),
                     Color.parseColor("#818CF8"),
@@ -739,21 +809,18 @@ class SnakeProgressView(ctx: Context) : View(ctx) {
                 ),
                 null, Shader.TileMode.CLAMP
             )
-            path.reset()
-            path.moveTo(0f, waveY(0f))
-            x = 0f
-            while (x < headX) {
-                x = minOf(headX, x + 6f)
-                path.lineTo(x, waveY(x))
-            }
-            canvas.drawPath(path, snakePaint)
-            // Glowing head at the remaining boundary.
-            headPaint.alpha = 90
-            canvas.drawCircle(headX, waveY(headX), stroke * 1.5f,
-                headPaint)
-            headPaint.alpha = 255
-            canvas.drawCircle(headX, waveY(headX), stroke * 0.62f,
-                headPaint)
+            rect.set(barL, barY, fillR, barY + barH)
+            canvas.drawRoundRect(
+                rect, barH / 2f, barH / 2f, barPaint
+            )
+            glowPaint.alpha = 110
+            canvas.drawCircle(
+                fillR, barY + barH / 2f, barH * 1.15f, glowPaint
+            )
+            glowPaint.alpha = 255
+            canvas.drawCircle(
+                fillR, barY + barH / 2f, barH * 0.55f, glowPaint
+            )
         }
         if (running && remaining > 0L) postInvalidateOnAnimation()
         else running = false

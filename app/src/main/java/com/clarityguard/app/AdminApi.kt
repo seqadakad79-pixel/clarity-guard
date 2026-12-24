@@ -16,18 +16,18 @@ import java.security.MessageDigest
  * registration, admin-approved unlock, contact admin.
  *
  * API contract (JSON, no libraries):
- *   POST /register       {device_id,name,phone,model,app_version}
- *   POST /unlock-request {device_id,reason,remaining_ms}
- *   GET  /status?device_id=...   -> {unlock:true/false}
- *   POST /heartbeat      {device_id,app_version,danger_active,
+ *   POST /register.php       {device_id,name,phone,model,app_version}
+ *   POST /unlock-request.php {device_id,reason,remaining_ms}
+ *   GET  /status.php?device_id=...   -> {unlock:true/false}
+ *   POST /heartbeat.php      {device_id,app_version,danger_active,
  *                         remaining_ms}
  *
- * ADMIN_API_BASE is a placeholder until the panel is hosted;
- * parent sets the real URL in this one constant. Every call
- * fails gracefully offline - the user is told to call/WhatsApp.
+ * Panel hosted on InfinityFree (v2.7):
+ * dangerguard.infinityfreeapp.com. Every call fails
+ * gracefully offline - the user is told to call/WhatsApp.
  */
 object AdminApi {
-    const val ADMIN_API_BASE = "https://dangerguard.example.com/api"
+    const val ADMIN_API_BASE = "https://dangerguard.infinityfreeapp.com/api"
     const val ADMIN_PHONE_DISPLAY = "01773827246"
     const val ADMIN_PHONE_INTL = "+8801773827246"
     const val WHATSAPP_PKG = "com.whatsapp"
@@ -98,7 +98,7 @@ object AdminApi {
         val app = ctx.applicationContext
         Thread {
             val ok = try {
-                post("/register", JSONObject().apply {
+                post("/register.php", JSONObject().apply {
                     put("device_id", deviceId(app))
                     put("name", Prefs.userName(app))
                     put("phone", Prefs.userPhone(app))
@@ -119,7 +119,7 @@ object AdminApi {
             try {
                 val remaining = (Prefs.dangerEnd(app) -
                     System.currentTimeMillis()).coerceAtLeast(0L)
-                post("/heartbeat", JSONObject().apply {
+                post("/heartbeat.php", JSONObject().apply {
                     put("device_id", deviceId(app))
                     put("app_version", appVersion(app))
                     put("danger_active", Prefs.dangerActive(app))
@@ -142,7 +142,7 @@ object AdminApi {
             val ok = try {
                 val remaining = (Prefs.dangerEnd(app) -
                     System.currentTimeMillis()).coerceAtLeast(0L)
-                post("/unlock-request", JSONObject().apply {
+                post("/unlock-request.php", JSONObject().apply {
                     put("device_id", deviceId(app))
                     put("reason", "Unlock requested from Danger screen")
                     put("remaining_ms", remaining)
@@ -164,7 +164,7 @@ object AdminApi {
         Thread {
             val unlock = try {
                 val q = URLEncoder.encode(deviceId(app), "UTF-8")
-                get("/status?device_id=$q")?.optBoolean("unlock", false)
+                get("/status.php?device_id=$q")?.optBoolean("unlock", false)
                     ?: false
             } catch (e: Exception) {
                 false
