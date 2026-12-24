@@ -182,11 +182,13 @@ class DangerHomeActivity : Activity() {
         // v2.7 (Sakib chose option 4 "Pulse Ripple"): NO
         // countdown text. Pulsing shield, expanding ripple
         // rings, thin long gradient progress bar = remaining.
+        // v2.8: Sakib said animation too big - 205dp -> 120dp;
+        // shield/ripples/bar all scale with view height.
         pulse = PulseRippleView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                Util.dp(this@DangerHomeActivity, 205)
-            ).apply { setMargins(12, 10, 12, 2) }
+                Util.dp(this@DangerHomeActivity, 120)
+            ).apply { setMargins(12, 6, 12, 2) }
         }
         page1.addView(tvClock)
         page1.addView(tvDate)
@@ -723,7 +725,7 @@ class PulseRippleView(ctx: Context) : View(ctx) {
                 .coerceIn(0f, 1f)
         } else 1f
         val cx = w / 2f
-        val barH = h * 0.048f
+        val barH = h * 0.034f
         val barY = h - barH - h * 0.04f
         val cy = barY * 0.52f
         val shieldR = minOf(w, barY) * 0.20f
