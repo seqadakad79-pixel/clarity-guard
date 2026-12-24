@@ -262,6 +262,19 @@ class DangerService : AccessibilityService() {
             if (Prefs.dataIntentActive(this)) autoClickDataSwitch()
             return
         }
+        // Calls ALWAYS come through (Sakib): incoming-call UI,
+        // telecom, dialer, heads-up notifications are never blocked,
+        // never BACKed, never relaunched over. Answer/reject works;
+        // when the call ends the watchdog returns to Danger.
+        if (isCallWindow(pkg, cls) || cls.contains("headsup") ||
+            cls.contains("heads_up")
+        ) {
+            removeOverlay()
+            removeReturnButton()
+            cancelPendingRelaunch()
+            trail(pkg, "call/notification")
+            return
+        }
         // Power menu during Danger: dismiss, back to Danger.
         if (isPowerWindow(pkg, cls)) {
             performGlobalAction(GLOBAL_ACTION_BACK)
@@ -701,6 +714,11 @@ class DangerService : AccessibilityService() {
         }
         return essentialsCache
     }
+
+    private fun isCallWindow(pkg: String, cls: String): Boolean =
+        pkg.contains("incall") || pkg.contains("telecom") ||
+            pkg.contains("dialer") || cls.contains("incall") ||
+            cls.contains("incomingcall")
 
     private fun isSystemUi(pkg: String): Boolean =
         pkg == "com.android.systemui" || pkg.endsWith(".systemui")

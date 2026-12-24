@@ -124,6 +124,17 @@ object Prefs {
     fun trail(ctx: Context): String =
         prefs(ctx).getString("diag_trail", "") ?: ""
 
+    // ---- Notifications (optional listener, never dismissed) ----
+    fun setNotifications(ctx: Context, lines: List<String>) {
+        prefs(ctx).edit()
+            .putString("diag_notifications", lines.joinToString("\n"))
+            .apply()
+    }
+    fun notifications(ctx: Context): List<Pair<String, String>> =
+        (prefs(ctx).getString("diag_notifications", "") ?: "")
+            .split("\n").filter { it.contains("|") }
+            .map { it.substringBefore("|") to it.substringAfter("|") }
+
     // ---- PIN (required to START when set; never an exit) ----
     private fun hash(pin: String): String =
         MessageDigest.getInstance("SHA-256").digest(pin.toByteArray())

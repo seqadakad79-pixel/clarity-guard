@@ -81,6 +81,7 @@ class DangerHomeActivity : AppCompatActivity() {
             else stopLockTaskQuietly()
             rebuildApps()
             rebuildWidgets()
+            rebuildNotifications()
         }
         try { widgetHost?.startListening() } catch (e: Exception) {}
         handler.removeCallbacks(ticker)
@@ -184,6 +185,7 @@ class DangerHomeActivity : AppCompatActivity() {
         page1.addView(ring)
         page1.addView(tvRemaining)
         page1.addView(tvMeta)
+        page1.addView(notifBox())
         page1.addView(text("Allowed apps", 13f,
             Color.parseColor("#8E8E93")).apply {
             setPadding(0, 28, 0, 8)
@@ -273,6 +275,47 @@ class DangerHomeActivity : AppCompatActivity() {
         dots.addView(dot2)
         root.addView(dots)
         return root
+    }
+
+    private var notifBoxView: LinearLayout? = null
+    private fun notifBox(): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            id = ID_NOTIF
+        }
+        notifBoxView = box
+        return box
+    }
+
+    private fun rebuildNotifications() {
+        val box = notifBoxView ?: return
+        box.removeAllViews()
+        val notifs = Prefs.notifications(this)
+        if (notifs.isEmpty()) return
+        box.addView(text("Notifications (${notifs.size})", 13f,
+            Color.parseColor("#8E8E93")).apply {
+            setPadding(0, 20, 0, 4)
+        })
+        for ((pkg, title) in notifs.take(3)) {
+            val label = Util.appLabel(this, pkg)
+            box.addView(text(
+                if (title.isEmpty()) label else "$label: $title",
+                13f).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, 8, 0, 8)
+                isClickable = true
+                setOnClickListener {
+                    val wl = Prefs.whitelist(this@DangerHomeActivity)
+                    val root = pkg.split(".").take(3).joinToString(".")
+                    val allowed = wl.contains(pkg) ||
+                        wl.any { it.split(".").take(3)
+                            .joinToString(".") == root }
+                    if (allowed) launchApp(pkg, label)
+                    else toast("$label is blocked in Danger Lock.")
+                }
+            })
+        }
     }
 
     private fun appGrid(page: Int): GridLayout = GridLayout(this).apply {
@@ -524,5 +567,6 @@ class DangerHomeActivity : AppCompatActivity() {
         private const val ID_GRID1 = 1001
         private const val ID_GRID2 = 1002
         private const val ID_PAGE2_META = 1003
+        private const val ID_NOTIF = 1004
     }
 }

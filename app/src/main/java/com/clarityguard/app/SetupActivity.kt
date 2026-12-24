@@ -308,6 +308,18 @@ class MainActivity : AppCompatActivity() {
             color = Color.parseColor("#5F6B7A")
         ))
         danger.addView(button(
+            "Notification access (optional)"
+        ) {
+            try {
+                startActivity(Intent(
+                    "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                toast("Allow Clarity Guard to show notifications " +
+                    "on the Danger screen. Calls/SMS always come through.")
+            } catch (e: Exception) {
+                toast("Settings > Notifications > Notification access")
+            }
+        })
+        danger.addView(button(
             if (Prefs.hasPin(this)) "Change PIN" else "Set PIN"
         ) { pinDialog(setNew = true) })
         danger.addView(button("Start Danger Lock", primary = true) {

@@ -153,6 +153,9 @@ object Util {
                 "com.android.phone", "com.android.server.telecom",
                 "com.android.emergency", "com.coloros.dialer",
                 "com.oplus.dialer", "com.android.contacts",
+                "com.android.incallui", "com.coloros.incallui",
+                "com.oplus.incallui", "com.oppo.incallui",
+                "com.android.phone", "com.coloros.phone",
                 "com.android.inputmethod.latin",
                 "com.google.android.inputmethod.latin",
                 "com.touchtype.swiftkey", "com.samsung.android.honeyboard"

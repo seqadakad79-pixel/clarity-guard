@@ -73,6 +73,18 @@
             android:theme="@style/Theme.ClarityGuard.Danger" />
 
         <service
+            android:name=".NotifService"
+            android:exported="true"
+            android:label="Clarity Guard notifications"
+            android:permission=
+                "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name=
+                    "android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".DangerService"
             android:directBootAware="true"
             android:exported="true"
