@@ -27,7 +27,7 @@ import javax.crypto.spec.SecretKeySpec
  *
  * Panel hosted on InfinityFree (v2.7):
  * dangerguard.infinityfreeapp.com. Every call fails
- * gracefully offline - the user is told to call/WhatsApp.
+ * gracefully offline - the user is told to call.
  */
 object AdminApi {
     // v3.2: register/heartbeat throttles (were fired on every
@@ -37,7 +37,6 @@ object AdminApi {
     const val ADMIN_API_BASE = "https://dangerguard.infinityfreeapp.com/api"
     const val ADMIN_PHONE_DISPLAY = "01773827246"
     const val ADMIN_PHONE_INTL = "+8801773827246"
-    const val WHATSAPP_PKG = "com.whatsapp"
 
     /** Stable per-device id: SHA-256 of ANDROID_ID (never raw). */
     fun deviceId(ctx: Context): String {
@@ -53,7 +52,7 @@ object AdminApi {
             .joinToString("") { "%02x".format(it) }
     }
 
-    /** Short code the user can read out / send on WhatsApp. */
+    /** Short code the user can read out. */
     fun deviceCode(ctx: Context): String =
         deviceId(ctx).take(8).uppercase()
 
@@ -336,7 +335,7 @@ object AdminApi {
     /**
      * Send an unlock request to admin. Callback (background
      * thread) true = server accepted, false = offline/failed -
-     * caller tells the user to call or WhatsApp instead.
+     * caller tells the user to call instead.
      */
     fun unlockRequestAsync(ctx: Context, done: (Boolean) -> Unit) {
         val app = ctx.applicationContext
@@ -367,6 +366,7 @@ object AdminApi {
                     })
                     Prefs.markRegistered(app)
                 }
+                if (sent) Prefs.markUnlockRequested(app)
                 Prefs.recordUnlockDiag(app,
                     if (sent) "sent OK" else "failed: " + lastError)
                 sent
@@ -407,19 +407,4 @@ object AdminApi {
     fun callIntent(): Intent =
         Intent(Intent.ACTION_DIAL, Uri.parse("tel:$ADMIN_PHONE_INTL"))
 
-    fun whatsAppIntent(ctx: Context): Intent {
-        val remainingMin = ((Prefs.dangerEnd(ctx) -
-            System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L)
-        val text = "Assalamu alaikum, I need Danger Guard unlock. " +
-            "Name: " + Prefs.userName(ctx).ifEmpty { "-" } +
-            ", Device code: " + deviceCode(ctx) +
-            ", Time remaining: " + remainingMin + " minute(s)."
-        return Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse(
-                "https://wa.me/8801773827246?text=" +
-                    URLEncoder.encode(text, "UTF-8")
-            )
-        ).setPackage(WHATSAPP_PKG)
-    }
 }

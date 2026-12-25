@@ -350,12 +350,12 @@ class DangerHomeActivity : Activity() {
 
     /**
      * Contact admin (v2.6, Sakib): small smart buttons on the
-     * Danger screen - Unlock Request (to admin panel), Call and
-     * WhatsApp to admin number, shown under the buttons.
+     * Danger screen - Unlock Request (to admin panel) and Call
+     * to admin number, shown under the buttons.
      */
     private fun adminRow(): View {
         // v3.4 (Sakib): support buttons below in one row,
-        // 3 side by side: Unlock / Call / WhatsApp.
+        // v3.9: 2 side by side: Unlock / Call (WhatsApp removed).
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 14, 0, 0)
@@ -409,7 +409,7 @@ class DangerHomeActivity : Activity() {
                         if (ok) "Request sent. Admin will review."
                         else "Request failed: " +
                             AdminApi.errorText() +
-                            ". Call/WhatsApp " +
+                            ". Call " +
                             AdminApi.ADMIN_PHONE_DISPLAY
                     )
                 }
@@ -421,21 +421,6 @@ class DangerHomeActivity : Activity() {
                 startActivity(AdminApi.callIntent())
             } catch (e: Exception) {
                 toast("Call " + AdminApi.ADMIN_PHONE_DISPLAY)
-            }
-        })
-        row.addView(supportBtn(
-            R.drawable.ic_dg_whatsapp, "WhatsApp"
-        ) {
-            try {
-                Prefs.grantTempAllow(this, AdminApi.WHATSAPP_PKG)
-                Prefs.grantLaunchGrace(this, AdminApi.WHATSAPP_PKG)
-                startActivity(AdminApi.whatsAppIntent(this))
-            } catch (e: Exception) {
-                Prefs.clearTempAllow(this)
-                toast(
-                    "WhatsApp not available. Call " +
-                        AdminApi.ADMIN_PHONE_DISPLAY
-                )
             }
         })
         col.addView(row)
@@ -667,7 +652,7 @@ class DangerHomeActivity : Activity() {
 
     // ---- countdown / state ----
     private fun refresh(): Boolean {
-        val remaining = Prefs.dangerEnd(this) - System.currentTimeMillis()
+        val remaining = Prefs.dangerRemainingMs(this)
         if (remaining > 0) {
             wasActive = true
             // Video design: big HH:MM (no seconds), date below.

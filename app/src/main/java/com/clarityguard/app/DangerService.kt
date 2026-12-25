@@ -479,7 +479,7 @@ class DangerService : AccessibilityService() {
                 startBrowserPoll(pkg)
             }
             if (pkg == packageName) {
-                // Back on Danger screen: temporary WhatsApp
+                // Back on Danger screen: temporary contact
                 // allowance ends (v2.6 contact-admin).
                 Prefs.clearTempAllow(this)
                 removeOverlay()
@@ -591,6 +591,10 @@ class DangerService : AccessibilityService() {
      */
     private fun pollAdminUnlock() {
         val now = System.currentTimeMillis()
+        // v3.9: poll ONLY after an unlock request in THIS
+        // session - a stale panel approval from before must not
+        // release a fresh lock ~30s after it starts.
+        if (!Prefs.unlockRequestedThisSession(this)) return
         if (adminPollInFlight || now - lastAdminPollAt < 30_000L) {
             return
         }
@@ -604,7 +608,7 @@ class DangerService : AccessibilityService() {
                     if (!Prefs.dangerActive(this)) return@post
                     trail("admin", "admin-unlock")
                     Prefs.setAdminUnlockedMsg(this)
-                    Prefs.endDanger(this)
+                    Prefs.endDanger(this, "admin-approved")
                     cancelPendingRelaunch()
                     removeOverlay()
                     startActivity(
@@ -676,16 +680,6 @@ class DangerService : AccessibilityService() {
 
         val hardBlock = isLauncher(pkg) || isSettings(pkg) ||
             isRecents(pkg, cls)
-        // Temporary contact-admin allowance (v2.6): WhatsApp only,
-        // only after tapping its Danger-screen button, max 10 min,
-        // cleared on return to Danger. Links/apps WhatsApp tries
-        // to open are still evaluated (and blocked) normally.
-        if (!hardBlock && pkg == Prefs.tempAllowPkg(this)) {
-            removeOverlay()
-            cancelPendingRelaunch()
-            trail(pkg, "temp-allow")
-            return
-        }
         if (!hardBlock && (isAllowedFamily(pkg) ||
                 essentials().contains(pkg))
         ) {

@@ -2,6 +2,8 @@ package com.clarityguard.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.SystemClock
+import android.provider.Settings
 import java.security.MessageDigest
 
 /**
@@ -57,22 +59,53 @@ object Prefs {
             .remove("pin_fail_count").remove("pin_lockout_until")
             .commit()
     }
+    private fun bootCount(ctx: Context): Int = try {
+        Settings.Global.getInt(ctx.contentResolver,
+            Settings.Global.BOOT_COUNT, -1)
+    } catch (e: Exception) { -1 }
+
+    /**
+     * Remaining ms. Same boot: elapsedRealtime anchor, so moving
+     * the wall clock forward/back can never end (or extend) the
+     * lock. After reboot elapsed resets, so fall back to the
+     * persisted wall-clock end (off-time counts).
+     */
+    fun dangerRemainingMs(ctx: Context): Long {
+        val end = dangerEnd(ctx)
+        if (end == 0L) return 0L
+        val p = prefs(ctx)
+        val endElapsed = p.getLong("danger_end_elapsed", 0L)
+        if (endElapsed > 0L &&
+            p.getInt("danger_boot_count", -2) == bootCount(ctx)
+        ) {
+            return endElapsed - SystemClock.elapsedRealtime()
+        }
+        return end - System.currentTimeMillis()
+    }
+
     fun dangerActive(ctx: Context): Boolean {
         normalizeLegacy(ctx)
-        val now = System.currentTimeMillis()
         val end = dangerEnd(ctx)
         if (end == 0L) return false
-        // v2.6 (Sakib: app kept coming to front with Danger OFF):
-        // sanitize stale state here, the one gate every launch
-        // path checks. Expired end, an end more than 24h+5m away
-        // (max lock is 24h; clock moved / legacy state), or a
-        // start time in the future can never be a real lock -
-        // clear everything so the app stays completely passive.
+        // v3.9 ROOT CAUSES of lock releasing early, fixed:
+        // (1) old code CLEARED the lock when end was >24h+5m away
+        // or start was in the future - any clock shift released
+        // Danger. Now clamp, never clear on clock anomalies.
+        // (2) wall-clock expiry: clock moved forward ended lock.
+        // dangerRemainingMs uses elapsedRealtime same-boot.
+        val now = System.currentTimeMillis()
         val started = dangerStartedAt(ctx)
-        if (end <= now || end > now + 24L * 3600_000L + 300_000L ||
-            started > now + 300_000L
-        ) {
-            clearStale(ctx)
+        val total = dangerTotalMs(ctx).takeIf { it > 0L }
+            ?: 24L * 3600_000L
+        if (end > now + 24L * 3600_000L + 300_000L) {
+            val clamped = (if (started > 0L) started else now) + total
+            prefs(ctx).edit().putLong("danger_end", clamped)
+                .putString("diag_last_unlock",
+                    "clock-clamp (not unlocked)")
+                .commit()
+        }
+        if (dangerRemainingMs(ctx) <= 0L) {
+            endDanger(ctx, "timer-expired")
             return false
         }
         return true
@@ -83,19 +116,42 @@ object Prefs {
     fun startDanger(ctx: Context, minutes: Long) {
         // Max 24 hours (Sakib v2.2). No Unlimited, no PIN exit.
         val total = minutes.coerceIn(1L, 1440L) * 60_000L
+        val now = System.currentTimeMillis()
         prefs(ctx).edit()
             .putBoolean("danger_unlimited", false)
-            .putLong("danger_started_at", System.currentTimeMillis())
-            .putLong("danger_end", System.currentTimeMillis() + total)
+            .putLong("danger_started_at", now)
+            .putLong("danger_end", now + total)
+            .putLong("danger_end_elapsed",
+                SystemClock.elapsedRealtime() + total)
+            .putInt("danger_boot_count", bootCount(ctx))
             .putLong("danger_total_ms", total)
             .putLong("warned_end_for", 0L)
+            // v3.9: no stale allowance/request may carry into a
+            // new session (old admin approval / temp allowance
+            // releasing a fresh lock was a root cause).
+            .remove("temp_pkg").remove("temp_until")
+            .remove("launch_pkg").remove("launch_until")
+            .remove("unlock_req_for_end")
+            .remove("admin_unlocked_msg")
             .commit() // commit: service must see it immediately
     }
 
-    fun endDanger(ctx: Context) {
+    fun endDanger(ctx: Context) = endDanger(ctx, "unknown")
+
+    fun endDanger(ctx: Context, reason: String) {
+        // v3.9 diagnostics: WHY the lock last released, shown in
+        // setup so one screenshot answers "lock chere dilo keno".
+        if (dangerEnd(ctx) != 0L) {
+            prefs(ctx).edit()
+                .putString("diag_last_unlock", reason)
+                .putLong("diag_last_unlock_at",
+                    System.currentTimeMillis()).apply()
+        }
         prefs(ctx).edit()
             .putBoolean("danger_unlimited", false)
             .putLong("danger_end", 0L)
+            .putLong("danger_end_elapsed", 0L)
+            .remove("unlock_req_for_end")
             .remove("launch_pkg").remove("launch_until")
             .remove("temp_pkg").remove("temp_until")
             .remove("panel_grace_until").remove("data_toggle_until")
@@ -103,7 +159,7 @@ object Prefs {
     }
 
     /** Timer expired: clear every stale Danger flag (v2.2 P0). */
-    fun clearStale(ctx: Context) = endDanger(ctx)
+    fun clearStale(ctx: Context) = endDanger(ctx, "stale-clear")
 
     fun warnedEndFor(ctx: Context): Long =
         prefs(ctx).getLong("warned_end_for", 0L)
@@ -157,6 +213,21 @@ object Prefs {
     }
     fun unlockDiag(ctx: Context): String =
         prefs(ctx).getString("diag_unlock", "") ?: ""
+    fun lastUnlockReason(ctx: Context): String =
+        prefs(ctx).getString("diag_last_unlock", "") ?: ""
+
+    // Admin unlock is honoured ONLY for a request sent during
+    // THIS Danger session (same end timestamp). A stale approval
+    // from an earlier test/session must never release a new lock.
+    fun markUnlockRequested(ctx: Context) {
+        if (dangerEnd(ctx) == 0L) return
+        prefs(ctx).edit()
+            .putLong("unlock_req_for_end", dangerEnd(ctx)).commit()
+    }
+    fun unlockRequestedThisSession(ctx: Context): Boolean =
+        dangerEnd(ctx) != 0L &&
+            prefs(ctx).getLong("unlock_req_for_end", 0L) ==
+                dangerEnd(ctx)
 
     // ---- Launch grace: user tapped an allowed app ----
     // For 10s the service must not bounce the launch (splash/ad
@@ -263,10 +334,10 @@ object Prefs {
             .apply()
     }
 
-    // ---- Temporary allowance (v2.6: WhatsApp to contact admin) --
-    // Granted only by tapping the WhatsApp button on the Danger
+    // ---- Temporary allowance (v2.6: contact admin) --
+    // Granted only by tapping a contact button on the Danger
     // screen; cleared when the user returns to Danger, hard cap
-    // 10 minutes. Everything WhatsApp tries to open outside
+    // 10 minutes. Everything it tries to open outside
     // itself is still blocked by the service.
     fun grantTempAllow(ctx: Context, pkg: String) {
         prefs(ctx).edit().putString("temp_pkg", pkg)

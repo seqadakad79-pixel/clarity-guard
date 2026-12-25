@@ -733,7 +733,7 @@ class MainActivity : Activity() {
         root.addView(featureRow(
             featureCard(R.drawable.ic_dg_update, "#DBEAFE",
                 "Update",
-                if (upd != null) upd.first + " available" else "v3.8",
+                if (upd != null) upd.first + " available" else "v3.9",
                 "#2563EB") {
                 if (upd != null)
                     Updater.startUpdate(this) { build() }
@@ -876,7 +876,7 @@ class MainActivity : Activity() {
                         if (ok) "Request sent. Admin will review."
                         else "Request failed: " +
                             AdminApi.errorText() +
-                            ". Call/WhatsApp " +
+                            ". Call " +
                             AdminApi.ADMIN_PHONE_DISPLAY
                     )
                 }
@@ -889,16 +889,6 @@ class MainActivity : Activity() {
                 startActivity(AdminApi.callIntent())
             } catch (e: Exception) {
                 toast("Call " + AdminApi.ADMIN_PHONE_DISPLAY)
-            }
-        })
-        contact.addView(button("WhatsApp") {
-            try {
-                startActivity(AdminApi.whatsAppIntent(this))
-            } catch (e: Exception) {
-                toast(
-                    "WhatsApp not available. Call " +
-                        AdminApi.ADMIN_PHONE_DISPLAY
-                )
             }
         })
         contact.addView(button("My info") {
@@ -1058,7 +1048,7 @@ class MainActivity : Activity() {
 
     private fun diagnosticsLine(): String {
         val acc = if (Util.accessibilityEnabled(this)) "ON" else "OFF"
-        return "v3.8  •  Accessibility $acc  •  Adult " +
+        return "v3.9  •  Accessibility $acc  •  Adult " +
             (if (Prefs.adultBlock(this)) "ON" else "OFF") +
             " blocked " + Prefs.adultBlockedCount(this) +
             "  •  " + AdultBlock.state() +
@@ -1066,6 +1056,9 @@ class MainActivity : Activity() {
              else "\nAdult last: " + Prefs.adultDiag(this)) +
             (if (Prefs.unlockDiag(this).isEmpty()) ""
              else "\nUnlock last: " + Prefs.unlockDiag(this)) +
+            (if (Prefs.lastUnlockReason(this).isEmpty()) ""
+             else "\nLock released: " +
+                 Prefs.lastUnlockReason(this)) +
             (if (Prefs.lastError(this).isEmpty()) ""
              else "\n" + Prefs.lastError(this))
     }
