@@ -401,8 +401,8 @@ class MainActivity : Activity() {
                         ) + ". ") + "Only " + Prefs.whitelist(this).size +
                         " selected app(s) plus Phone, emergency and " +
                         "keyboard will work.\n\n" +
-                        "There is NO other exit.")
-                ) + batteryWarn + strongWarn
+                        "There is NO other exit." +
+                batteryWarn + strongWarn
             )
             .setPositiveButton("Start Danger Lock") { _, _ ->
                 doStart(minutes)
