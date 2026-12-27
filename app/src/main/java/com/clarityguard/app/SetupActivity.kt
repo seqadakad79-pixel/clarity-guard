@@ -387,22 +387,23 @@ class MainActivity : Activity() {
                 "Without it Android can briefly flash the old home " +
                 "screen (Danger pulls you back, but the flash remains)."
         } else ""
+        val durText = if (minutes <= 0L)
+            "Danger Lock will run UNLIMITED. Exit only by " +
+                "website Unlock Request approved by admin. " +
+                "Offline = stays locked. "
+        else
+            "Danger Lock will run for $minutes minute(s), " +
+                "ending " + Util.endsAtFull(
+                    System.currentTimeMillis() + minutes * 60_000L
+                ) + ". "
         val builder = AlertDialog.Builder(this)
             .setTitle("Start Danger Lock?")
             .setMessage(
-                ((if (minutes <= 0L)
-                    "Danger Lock will run UNLIMITED. Exit only by " +
-                        "website Unlock Request approved by admin. " +
-                        "Offline = stays locked. "
-                  else
-                    "Danger Lock will run for $minutes minute(s), " +
-                        "ending " + Util.endsAtFull(
-                            System.currentTimeMillis() + minutes * 60_000L
-                        ) + ". ") + "Only " + Prefs.whitelist(this).size +
-                        " selected app(s) plus Phone, emergency and " +
-                        "keyboard will work.\n\n" +
-                        "There is NO other exit." +
-                batteryWarn + strongWarn
+                durText + "Only " + Prefs.whitelist(this).size +
+                    " selected app(s) plus Phone, emergency and " +
+                    "keyboard will work.\n\n" +
+                    "There is NO other exit." +
+                    batteryWarn + strongWarn
             )
             .setPositiveButton("Start Danger Lock") { _, _ ->
                 doStart(minutes)
