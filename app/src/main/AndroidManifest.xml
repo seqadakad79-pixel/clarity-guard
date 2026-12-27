@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
@@ -9,9 +10,6 @@
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name=
-        "android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
@@ -67,18 +65,10 @@
             android:noHistory="false"
             android:theme="@style/Theme.ClarityGuard.Danger" />
 
-        <activity
-            android:name=".AdultBlockActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:label="Adult Site Blocked"
-            android:launchMode="singleTask"
-            android:theme="@style/Theme.ClarityGuard.Danger" />
-
         <service
             android:name=".NotifService"
             android:exported="true"
-            android:label="Danger Guard notifications"
+            android:label="Clarity Guard notifications"
             android:permission=
                 "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
@@ -127,21 +117,5 @@
             </intent-filter>
         </receiver>
 
-
-        <!-- Update APK file provider (no AndroidX). -->
-        <provider
-            android:name=".ApkProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true" />
-
-        <receiver
-            android:name=".UpdateReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name=
-                    "android.intent.action.DOWNLOAD_COMPLETE" />
-            </intent-filter>
-        </receiver>
     </application>
 </manifest>

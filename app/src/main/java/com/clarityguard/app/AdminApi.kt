@@ -318,7 +318,7 @@ object AdminApi {
         val app = ctx.applicationContext
         Thread {
             try {
-                val remaining = (Prefs.dangerEnd(app) -
+                val remaining = if (Prefs.dangerUnlimited(app)) -1L else (Prefs.dangerEnd(app) -
                     System.currentTimeMillis()).coerceAtLeast(0L)
                 post(app, "/heartbeat.php", JSONObject().apply {
                     put("device_id", deviceId(app))
@@ -345,7 +345,7 @@ object AdminApi {
                 // v3.2: unlock FIRST (panel auto-creates the
                 // user row); register after, only if stale.
                 // Old order doubled the wait and timed out.
-                val remaining = (Prefs.dangerEnd(app) -
+                val remaining = if (Prefs.dangerUnlimited(app)) -1L else (Prefs.dangerEnd(app) -
                     System.currentTimeMillis()).coerceAtLeast(0L)
                 val sent = post(app, "/unlock-request.php",
                     JSONObject().apply {

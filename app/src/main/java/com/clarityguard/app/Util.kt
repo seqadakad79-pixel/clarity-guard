@@ -92,118 +92,50 @@ object Util {
         val system: Boolean
     )
 
-    /** Launchable apps only (v3.1 fix: loading every package +
-     *  icon, incl. hundreds of system apps, made the picker
-     *  appear stuck/empty on ColorOS). MAIN/LAUNCHER query is
-     *  fast and matches what the user can actually open. */
-    @Volatile private var appsCache: List<AppInfo>? = null
-    @Volatile private var appsCacheAt = 0L
-
+    /** All installed apps with real icons (user apps first, A-Z). */
     fun installedApps(ctx: Context, includeSystem: Boolean): List<AppInfo> {
-        // v3.2: cache 5 min - reopening picker / tab switches
-        // re-queried PackageManager + reloaded every icon.
-        val cachedApps = appsCache
-        if (cachedApps != null &&
-            System.currentTimeMillis() - appsCacheAt < 300_000L) {
-            return if (includeSystem) cachedApps
-                   else cachedApps.filter { !it.system }
-        }
-        val loaded = installedAppsNow(ctx, true)
-        appsCache = loaded
-        appsCacheAt = System.currentTimeMillis()
-        return if (includeSystem) loaded
-               else loaded.filter { !it.system }
-    }
-
-    private fun installedAppsNow(
-        ctx: Context, includeSystem: Boolean
-    ): List<AppInfo> {
         val pm = ctx.packageManager
-        val out = LinkedHashMap<String, AppInfo>()
+        val out = ArrayList<AppInfo>()
         try {
-            val intent = Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LAUNCHER)
-            for (ri in pm.queryIntentActivities(intent, 0)) {
-                val ai = ri.activityInfo?.applicationInfo ?: continue
-                val pkg = ai.packageName
-                if (pkg == ctx.packageName || out.containsKey(pkg)) continue
-                val system =
-                    (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            for (ai in pm.getInstalledApplications(0)) {
+                if (ai.packageName == ctx.packageName) continue
+                val system = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
                 if (system && !includeSystem) continue
-                out[pkg] = AppInfo(
-                    label = try {
-                        ri.loadLabel(pm).toString()
-                    } catch (e: Exception) { pkg },
-                    pkg = pkg,
-                    icon = try { ri.loadIcon(pm) }
-                           catch (e: Exception) { null },
-                    system = system
-                )
-            }
-        } catch (e: Exception) {
-            Prefs.recordError(ctx, "installedApps", e)
-        }
-        if (out.isEmpty()) {
-            // Fallback: never show an empty All tab.
-            try {
-                for (ai in pm.getInstalledApplications(0)) {
-                    if (ai.packageName == ctx.packageName) continue
-                    if (pm.getLaunchIntentForPackage(ai.packageName)
-                        == null) continue
-                    val system = (ai.flags and
-                        ApplicationInfo.FLAG_SYSTEM) != 0
-                    out[ai.packageName] = AppInfo(
+                if (pm.getLaunchIntentForPackage(ai.packageName) == null &&
+                    !system
+                ) {
+                    // Still list user apps without a launcher entry.
+                }
+                out.add(
+                    AppInfo(
                         label = pm.getApplicationLabel(ai).toString(),
                         pkg = ai.packageName,
                         icon = try { pm.getApplicationIcon(ai) }
                                catch (e: Exception) { null },
                         system = system
                     )
-                }
-            } catch (e: Exception) {
-                Prefs.recordError(ctx, "installedAppsFallback", e)
+                )
             }
+        } catch (e: Exception) {
+            Prefs.recordError(ctx, "installedApps", e)
         }
-        return out.values.sortedWith(
+        return out.sortedWith(
             compareBy<AppInfo> { it.system }
                 .thenBy { it.label.lowercase() }
         )
     }
 
-    private val labelCache = HashMap<String, String>()
-    private val iconCache = HashMap<String, Drawable?>()
-
-    fun appLabel(ctx: Context, pkg: String): String {
-        synchronized(labelCache) { labelCache[pkg]?.let { return it } }
-        val label = appLabelNow(ctx, pkg)
-        synchronized(labelCache) {
-            if (labelCache.size > 200) labelCache.clear()
-            labelCache[pkg] = label
-        }
-        return label
-    }
-
-    private fun appLabelNow(ctx: Context, pkg: String): String = try {
+    fun appLabel(ctx: Context, pkg: String): String = try {
         val pm = ctx.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     } catch (e: Exception) {
         pkg
     }
 
-    fun appIcon(ctx: Context, pkg: String): Drawable? {
-        synchronized(iconCache) {
-            if (iconCache.containsKey(pkg)) return iconCache[pkg]
-        }
-        val icon = try {
-            ctx.packageManager.getApplicationIcon(pkg)
-        } catch (e: Exception) {
-            null
-        }
-        synchronized(iconCache) {
-            if (iconCache.size > 100) iconCache.clear()
-            iconCache[pkg] = icon
-        }
-        return icon
+    fun appIcon(ctx: Context, pkg: String): Drawable? = try {
+        ctx.packageManager.getApplicationIcon(pkg)
+    } catch (e: Exception) {
+        null
     }
 
     /**
@@ -283,7 +215,7 @@ object Util {
     fun accessibilityEnabled(ctx: Context): Boolean {
         // Service heartbeat is the ground truth (Settings flags lie on
         // some OEMs); fall back to the secure setting.
-        if (Prefs.heartbeatAgeMs(ctx) in 0..90_000L) return true // v3.2: 30s heartbeat
+        if (Prefs.heartbeatAgeMs(ctx) in 0..15_000L) return true
         return try {
             val enabled = Settings.Secure.getString(
                 ctx.contentResolver,

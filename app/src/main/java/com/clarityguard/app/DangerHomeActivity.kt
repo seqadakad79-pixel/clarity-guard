@@ -6,13 +6,7 @@ import android.appwidget.AppWidgetHost
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.Shader
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -20,14 +14,15 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import android.app.Activity
+import java.util.Locale
 
 /**
  * Danger Home (v2.0): ColorOS Super Power style, 2 swipe pages.
@@ -49,12 +44,10 @@ class DangerHomeActivity : Activity() {
     private lateinit var tvDate: TextView
     private lateinit var tvBattery: TextView
     private lateinit var tvRemaining: TextView
-    private lateinit var pulse: PulseRippleView
+    private lateinit var ring: ProgressBar
     private var currentPage = 0
     private var wasActive = false
-    private var finishingOff = false
     private var lastLaunchAt = 0L
-    private var lastWhitelistShown: Set<String>? = null
     private var detector: GestureDetector? = null
     private var widgetHost: AppWidgetHost? = null
     private var widgetArea: LinearLayout? = null
@@ -67,14 +60,13 @@ class DangerHomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.parseColor("#050A2E")
-        window.navigationBarColor = Color.parseColor("#1B0640")
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
         widgetHost = Widgets.host(this)
         setContentView(buildUi())
         setupPaging()
         showPage(0)
         wasActive = Prefs.dangerActive(this)
-        AdminApi.prewarm(this)
         refresh()
     }
 
@@ -87,13 +79,7 @@ class DangerHomeActivity : Activity() {
             // any legacy v2.0 pin. Device Owner lock-task only.
             if (Util.isDeviceOwner(this)) maybeStartLockTask()
             else stopLockTaskQuietly()
-            // v3.2: rebuild only when something changed -
-            // onResume fires on every return from allowed app.
-            val wlNow = Prefs.whitelist(this)
-            if (wlNow != lastWhitelistShown) {
-                lastWhitelistShown = wlNow
-                rebuildApps()
-            }
+            rebuildApps()
             rebuildWidgets()
             rebuildNotifications()
         }
@@ -133,7 +119,7 @@ class DangerHomeActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (Prefs.dangerActive(this)) {
-            toast("No exit until the timer ends.")
+            toast("No exit. Use Unlock Request.")
         } else {
             finish()
         }
@@ -167,125 +153,52 @@ class DangerHomeActivity : Activity() {
     }
 
     private fun buildUi(): View {
-        // v3.3 setup-video design: dark navy-purple Danger
-        // screen, big clock, glowing logo ring, full-width
-        // dark pill admin rows. Static gradients only; the
-        // pulse stays ~20fps (v3.2 hang fix kept).
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation
-                    .TOP_BOTTOM,
-                intArrayOf(
-                    Color.parseColor("#050A2E"),
-                    Color.parseColor("#0A0630"),
-                    Color.parseColor("#1B0640")
-                )
-            )
+            setBackgroundColor(Color.BLACK)
         }
         // Page 1
         page1 = column()
-        tvClock = text("", 52f, bold = true).apply {
-            letterSpacing = 0.02f
+        // Digital design: monospace segment-style clock with seconds.
+        tvClock = text("", 34f, bold = true).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            letterSpacing = 0.04f
             includeFontPadding = false
         }
-        tvDate = text("", 15f, Color.parseColor("#C7D2FE"))
-        tvBattery = text("", 12f, Color.parseColor("#7DD3FC"))
-        // Lock + Focus Time Remaining pill (video frame-27).
-        val pill = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(36, 12, 36, 12)
-            background = android.graphics.drawable
-                .GradientDrawable().apply {
-                    cornerRadius = 60f
-                    setColor(Color.parseColor("#1E1B4B"))
-                    setStroke(2, Color.parseColor("#6366F1"))
-                }
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                val m = Util.dp(this@DangerHomeActivity, 7)
-                setMargins(m, m, m, m)
-            }
-        }
-        pill.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_dg_lock_white)
-            layoutParams = LinearLayout.LayoutParams(40, 40)
-        })
-        tvRemaining = text(
-            "Focus Time Remaining  --:--", 13f,
-            Color.parseColor("#E0E7FF")
-        ).apply { setPadding(14, 0, 0, 0) }
-        pill.addView(tvRemaining)
-        pulse = PulseRippleView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                Util.dp(this@DangerHomeActivity, 138)
-            ).apply { setMargins(12, 2, 12, 0) }
-        }
-        // v3.8 (Sakib): pill border animation REMOVED - simple
-        // pill as before; long bar stays in PulseRippleView.
-        val pillBox = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = Gravity.BOTTOM or
-                    Gravity.CENTER_HORIZONTAL
-            }
-            addView(pill)
-        }
-        // Animation with the Focus pill on its lower border.
-        val pulseBox = FrameLayout(this).apply {
+        tvDate = text("", 13f, Color.parseColor("#AEAEB2"))
+        tvBattery = text("", 14f, Color.parseColor("#30D158"), bold = true)
+        ring = ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 1000
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                Util.dp(this@DangerHomeActivity, 164)
-            )
-            addView(pulse)
-            addView(pillBox)
+                LinearLayout.LayoutParams.MATCH_PARENT, 10
+            ).apply { setMargins(60, 28, 60, 12) }
+        }
+        tvRemaining = text("", 16f, bold = true).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
         }
         page1.addView(tvClock)
         page1.addView(tvDate)
         page1.addView(tvBattery)
-        page1.addView(pulseBox)
-        // Danger (white) Mode (blue), like the video.
-        val titleRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        titleRow.addView(text("Danger", 30f, bold = true))
-        titleRow.addView(text(
-            " Mode", 30f, Color.parseColor("#38BDF8"), bold = true
-        ))
-        page1.addView(titleRow)
-        page1.addView(text(
-            "Focus is ON - Only allowed apps can be used", 13f,
-            Color.parseColor("#C7D2FE")
-        ).apply { setPadding(0, 4, 0, 0) })
-        page1.addView(text(
-            "Stay Focus Your Goal", 12f,
-            Color.parseColor("#7DD3FC"), bold = true
-        ).apply { setPadding(0, 6, 0, 0) })
+        page1.addView(ring)
+        page1.addView(tvRemaining)
         page1.addView(notifBox())
-        page1.addView(text(
-            "ALLOWED APPS ONLY", 12f,
-            Color.parseColor("#A5B4FC"), bold = true
-        ).apply {
-            letterSpacing = 0.18f
-            setPadding(0, 18, 0, 8)
-        })
-        // Allowed apps in the remaining space (page 1: max 8).
-        page1.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+        page1.addView(ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             )
             addView(appGrid(page = 0))
         })
-        page1.addView(adminRow())
+        page1.addView(supportRow())
+        page1.addView(text(
+            "Offline = stays locked  •  Device: " +
+                AdminApi.deviceCode(this),
+            11f, Color.parseColor("#8E8E93")))
+        page1.addView(text("Stay Focus Your Goal", 14f, bold = true)
+            .apply { setPadding(0, 12, 0, 0) })
+        page1.addView(text("Created by Ruhan", 11f,
+            Color.parseColor("#8E8E93")))
 
         // Page 2
         page2 = column()
@@ -342,94 +255,46 @@ class DangerHomeActivity : Activity() {
         dots.addView(dot1)
         dots.addView(dot2)
         root.addView(dots)
-        root.addView(text(
-            "Created by Ruhan", 11f, Color.parseColor("#818CF8")
-        ).apply { setPadding(0, 0, 0, 14) })
         return root
     }
 
-    /**
-     * Contact admin (v2.6, Sakib): small smart buttons on the
-     * Danger screen - Unlock Request (to admin panel) and Call
-     * to admin number, shown under the buttons.
-     */
-    private fun adminRow(): View {
-        // v3.4 (Sakib): support buttons below in one row,
-        // v3.9: 2 side by side: Unlock / Call (WhatsApp removed).
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 14, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
+    private fun supportRow(): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+            setPadding(0, 14, 0, 6)
         }
-        fun supportBtn(icon: Int, label: String, action: () -> Unit) =
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                isClickable = true
-                setPadding(8, 20, 8, 20)
-                background = android.graphics.drawable
-                    .GradientDrawable().apply {
-                        cornerRadius = 52f
-                        setColor(Color.parseColor("#17173A"))
-                        setStroke(2, Color.parseColor("#312E81"))
+        fun btn(label: String, action: () -> Unit) =
+            text(label, 14f, bold = true).apply {
+                setPadding(36, 20, 36, 20)
+                background =
+                    android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = 40f
+                        setColor(Color.parseColor("#1C1C1E"))
                     }
                 layoutParams = LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-                ).apply { setMargins(5, 5, 5, 5) }
-                addView(ImageView(this@DangerHomeActivity).apply {
-                    setImageResource(icon)
-                    layoutParams = LinearLayout.LayoutParams(64, 64)
-                })
-                addView(text(label, 12f, bold = true).apply {
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setPadding(0, 8, 0, 0)
-                })
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(10, 0, 10, 0) }
+                isClickable = true
                 setOnClickListener { action() }
             }
-        row.addView(supportBtn(
-            R.drawable.ic_dg_key, "Unlock Request"
-        ) {
-            AdminApi.prewarm(this)
+        row.addView(btn("Unlock Request") {
             toast("Sending unlock request...")
             AdminApi.unlockRequestAsync(this) { ok ->
                 runOnUiThread {
-                    toast(
-                        if (ok) "Request sent. Admin will review."
-                        else "Request failed: " +
-                            AdminApi.errorText() +
-                            ". Call " +
-                            AdminApi.ADMIN_PHONE_DISPLAY
-                    )
+                    toast(if (ok) "Request sent. Waiting for admin."
+                    else "Failed. Check internet, then Call admin.")
                 }
             }
         })
-        row.addView(supportBtn(R.drawable.ic_dg_call, "Call") {
-            try {
-                Prefs.grantLaunchGrace(this, "com.android.dialer")
-                startActivity(AdminApi.callIntent())
-            } catch (e: Exception) {
+        row.addView(btn("Call") {
+            try { startActivity(AdminApi.callIntent()) }
+            catch (e: Exception) {
                 toast("Call " + AdminApi.ADMIN_PHONE_DISPLAY)
             }
         })
-        col.addView(row)
-        col.addView(text(
-            "Admin: " + AdminApi.ADMIN_PHONE_DISPLAY +
-                "  •  Device code: " + AdminApi.deviceCode(this),
-            11f, Color.parseColor("#A5B4FC")
-        ).apply { setPadding(0, 8, 0, 0) })
-        return col
+        return row
     }
 
     private var notifBoxView: LinearLayout? = null
@@ -476,11 +341,10 @@ class DangerHomeActivity : Activity() {
     private fun appGrid(page: Int): GridLayout = GridLayout(this).apply {
         columnCount = 4
         id = if (page == 0) ID_GRID1 else ID_GRID2
-        // v3.4: previous small centered app boxes.
         layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        )
     }
 
     private fun rebuildApps() {
@@ -505,39 +369,21 @@ class DangerHomeActivity : Activity() {
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(6, 12, 6, 12)
+                setPadding(10, 16, 10, 16)
                 isClickable = true
-                background = android.graphics.drawable
-                    .GradientDrawable().apply {
-                        cornerRadius = 44f
-                        setColor(Color.parseColor("#17173A"))
-                        setStroke(2, Color.parseColor("#312E81"))
-                    }
-                setOnTouchListener { v, e ->
-                    when (e.action) {
-                        MotionEvent.ACTION_DOWN ->
-                            v.animate().scaleX(0.94f).scaleY(0.94f)
-                                .setDuration(90L).start()
-                        MotionEvent.ACTION_UP,
-                        MotionEvent.ACTION_CANCEL ->
-                            v.animate().scaleX(1f).scaleY(1f)
-                                .setDuration(150L).start()
-                    }
-                    false
-                }
                 setOnClickListener { launchApp(pkg, label) }
                 layoutParams = GridLayout.LayoutParams().apply {
-                    width = Util.dp(this@DangerHomeActivity, 76)
-                    setMargins(6, 6, 6, 6)
+                    width = 0
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
             }
             cell.addView(ImageView(this).apply {
                 val icon = Util.appIcon(this@DangerHomeActivity, pkg)
                 if (icon != null) setImageDrawable(icon)
                 else setImageResource(R.drawable.ic_shield)
-                layoutParams = LinearLayout.LayoutParams(96, 96)
+                layoutParams = LinearLayout.LayoutParams(120, 120)
             })
-            cell.addView(text(label, 11f).apply {
+            cell.addView(text(label, 12f).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
@@ -578,8 +424,7 @@ class DangerHomeActivity : Activity() {
             isClickable = true
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = Util.dp(this@DangerHomeActivity, 20).toFloat()
-                setColor(Color.parseColor("#17173A"))
-                setStroke(2, Color.parseColor("#312E81"))
+                setColor(Color.parseColor("#1C1C1E"))
             }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -588,7 +433,7 @@ class DangerHomeActivity : Activity() {
             setOnClickListener { lockNow() }
         }
         row.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_dg_lock_white)
+            setImageResource(R.drawable.ic_lock)
             layoutParams = LinearLayout.LayoutParams(
                 Util.dp(this@DangerHomeActivity, 24),
                 Util.dp(this@DangerHomeActivity, 24)
@@ -643,31 +488,29 @@ class DangerHomeActivity : Activity() {
         page1.visibility = if (page == 0) View.VISIBLE else View.GONE
         page2.visibility = if (page == 1) View.VISIBLE else View.GONE
         dot1.setTextColor(
-            if (page == 0) Color.WHITE else Color.parseColor("#475569")
+            if (page == 0) Color.WHITE else Color.parseColor("#424242")
         )
         dot2.setTextColor(
-            if (page == 1) Color.WHITE else Color.parseColor("#475569")
+            if (page == 1) Color.WHITE else Color.parseColor("#424242")
         )
     }
 
     // ---- countdown / state ----
     private fun refresh(): Boolean {
-        val remaining = Prefs.dangerRemainingMs(this)
+        val remaining = Prefs.dangerEnd(this) - System.currentTimeMillis()
         if (remaining > 0) {
             wasActive = true
-            // Video design: big HH:MM (no seconds), date below.
-            tvClock.text = Util.clockDigital().substring(0, 5)
+            tvClock.text = Util.clockDigital() + " " + Util.amPm()
             tvDate.text = Util.dateLine() + " - Dhaka"
             tvBattery.text = Util.batteryText(this)
-            val secs = remaining / 1000L
-            tvRemaining.text = "Focus Time Remaining  " +
-                String.format(
-                    java.util.Locale.US, "%02d:%02d:%02d",
-                    secs / 3600L, (secs % 3600L) / 60L, secs % 60L
-                )
-            pulse.setTimes(
-                Prefs.dangerEnd(this), Prefs.dangerTotalMs(this)
-            )
+            tvRemaining.text = if (Prefs.dangerUnlimited(this))
+                "Unlimited" else "Ends in " +
+                formatRemaining(remaining)
+            val total = Prefs.dangerTotalMs(this)
+            ring.progress = if (Prefs.dangerUnlimited(this)) 1000
+            else if (total > 0) {
+                ((remaining * 1000L) / total).toInt().coerceIn(0, 1000)
+            } else 1000
             return true
         }
         if (wasActive) {
@@ -678,15 +521,20 @@ class DangerHomeActivity : Activity() {
             finish()
             return false
         }
-        // Opened while Danger is off (v2.6): stay passive - just
-        // close. Never pull the setup screen to the front; Sakib
-        // opens the app by tapping its icon.
-        if (!finishingOff) {
-            finishingOff = true
-            Prefs.recordOffLaunchBlocked(this, "dangerhome-off")
-        }
+        // Opened while Danger is off: go to setup.
+        startActivity(Intent(this, MainActivity::class.java))
         finish()
         return false
+    }
+
+    private fun formatRemaining(ms: Long): String {
+        val s = (ms + 999L) / 1000L
+        return if (s >= 3600) {
+            String.format(Locale.US, "%d:%02d:%02d",
+                s / 3600, (s % 3600) / 60, s % 60)
+        } else {
+            String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
+        }
     }
 
     // Screen pinning (lock task): true nav disable. Device Owner =
@@ -735,254 +583,5 @@ class DangerHomeActivity : Activity() {
         private const val ID_GRID1 = 1001
         private const val ID_GRID2 = 1002
         private const val ID_NOTIF = 1004
-    }
-}
-
-/**
- * Pulse Ripple animation (v2.7, Sakib chose option 4 from the
- * design images): a glowing gradient shield pulses in the
- * centre, ripple rings expand and fade around it, and a thin
- * long gradient progress bar below shows the remaining-time
- * proportion. No countdown text. Fraction comes from the wall
- * clock every frame (smooth, no per-second jumps); animates
- * only while visible, so battery cost stays low.
- */
-class PulseRippleView(ctx: Context) : View(ctx) {
-    private var endAt = 0L
-    private var totalMs = 0L
-    private var running = false
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-    }
-    private val shieldFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-    private val shieldStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val checkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        color = Color.WHITE
-    }
-    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#818CF8")
-    }
-    private var cachedW = -1
-    private var cachedH = -1
-    private var shieldShader: LinearGradient? = null
-    private var strokeShader: LinearGradient? = null
-    private var barShader: LinearGradient? = null
-    private val path = Path()
-    private val rect = RectF()
-    private val ringColors = intArrayOf(
-        Color.parseColor("#38BDF8"),
-        Color.parseColor("#818CF8"),
-        Color.parseColor("#C084FC")
-    )
-
-    fun setTimes(end: Long, total: Long) {
-        endAt = end
-        totalMs = total
-        if (!running && isShown) {
-            running = true
-            postInvalidateDelayed(50L)
-        }
-    }
-
-    override fun onVisibilityChanged(v: View, visibility: Int) {
-        super.onVisibilityChanged(v, visibility)
-        running = visibility == VISIBLE && endAt > 0L
-        if (running) postInvalidateDelayed(50L)
-    }
-
-    override fun onDetachedFromWindow() {
-        running = false
-        super.onDetachedFromWindow()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        val now = System.currentTimeMillis()
-        val remaining = endAt - now
-        val fraction = if (totalMs > 0L) {
-            (remaining.toFloat() / totalMs.toFloat())
-                .coerceIn(0f, 1f)
-        } else 1f
-        val cx = w / 2f
-        val barH = h * 0.034f
-        val barY = h - barH - h * 0.04f
-        val cy = barY * 0.52f
-        val shieldR = minOf(w, barY) * 0.20f
-        // Pulse: gentle 1.8s breathing scale for the logo.
-        val pulsePhase = (now % 1800L) / 1800f *
-            (2f * Math.PI.toFloat())
-        val pulse = 1f + 0.04f * kotlin.math.sin(pulsePhase)
-        val sr = shieldR * pulse
-        // Glowing rings around the logo (video frame-27):
-        // one steady bright ring + expanding ripple rings.
-        val maxR = minOf(cx, barY * 0.62f)
-        for (i in 0..2) {
-            val t = ((now % 2700L) / 2700f + i / 3f) % 1f
-            val r = sr * 1.45f + (maxR - sr * 1.45f) * t
-            ringPaint.color = ringColors[i]
-            ringPaint.alpha = ((1f - t) * 150f).toInt()
-            ringPaint.strokeWidth = h * 0.007f + (1f - t) * h * 0.005f
-            canvas.drawCircle(cx, cy, r, ringPaint)
-        }
-        // Soft glow behind the logo.
-        glowPaint.alpha = 40
-        canvas.drawCircle(cx, cy, sr * 1.7f, glowPaint)
-        // v3.2: gradients cached by size - allocating gradients
-        // per frame on a low-end GPU was a hang/heat source.
-        if (cachedW != width || cachedH != height) {
-            cachedW = width
-            cachedH = height
-            val r = minOf(w, barY) * 0.22f
-            shieldShader = LinearGradient(
-                cx - r, cy - r, cx + r, cy + r,
-                intArrayOf(0xFF00C2FF.toInt(), 0xFF2563EB.toInt(),
-                    0xFF7C3AED.toInt()),
-                null, Shader.TileMode.CLAMP
-            )
-            strokeShader = LinearGradient(
-                cx - r, cy, cx + r, cy,
-                intArrayOf(0xFF38BDF8.toInt(), 0xFF818CF8.toInt(),
-                    0xFFC084FC.toInt()),
-                null, Shader.TileMode.CLAMP
-            )
-            barShader = LinearGradient(
-                w * 0.02f, 0f, w * 0.98f, 0f,
-                intArrayOf(0xFF38BDF8.toInt(), 0xFF818CF8.toInt(),
-                    0xFFC084FC.toInt()),
-                null, Shader.TileMode.CLAMP
-            )
-        }
-        // Steady glowing ring hugging the logo.
-        ringPaint.shader = strokeShader
-        ringPaint.alpha = 220
-        ringPaint.strokeWidth = h * 0.012f
-        canvas.drawCircle(cx, cy, sr * 1.38f, ringPaint)
-        ringPaint.shader = null
-        // Rounded-square gradient logo tile.
-        val half = sr * 1.12f
-        rect.set(cx - half, cy - half, cx + half, cy + half)
-        shieldFill.shader = shieldShader
-        shieldFill.alpha = 255
-        canvas.drawRoundRect(
-            rect, half * 0.34f, half * 0.34f, shieldFill
-        )
-        // White shield outline inside the tile.
-        val sh = sr * 0.78f
-        path.reset()
-        path.moveTo(cx, cy - sh)
-        path.lineTo(cx + sh * 0.82f, cy - sh * 0.68f)
-        path.lineTo(cx + sh * 0.82f, cy + sh * 0.05f)
-        path.quadTo(
-            cx + sh * 0.82f, cy + sh * 0.72f, cx, cy + sh
-        )
-        path.quadTo(
-            cx - sh * 0.82f, cy + sh * 0.72f,
-            cx - sh * 0.82f, cy + sh * 0.05f
-        )
-        path.lineTo(cx - sh * 0.82f, cy - sh * 0.68f)
-        path.close()
-        shieldFill.shader = null
-        shieldFill.color = Color.WHITE
-        shieldFill.alpha = 26
-        canvas.drawPath(path, shieldFill)
-        shieldStroke.shader = null
-        shieldStroke.color = Color.WHITE
-        shieldStroke.alpha = 255
-        shieldStroke.strokeWidth = h * 0.014f
-        canvas.drawPath(path, shieldStroke)
-        // Padlock: shackle arc + white body + keyhole.
-        checkPaint.color = Color.WHITE
-        checkPaint.alpha = 255
-        checkPaint.strokeWidth = h * 0.016f
-        rect.set(
-            cx - sh * 0.30f, cy - sh * 0.52f,
-            cx + sh * 0.30f, cy + sh * 0.08f
-        )
-        canvas.drawArc(rect, 180f, 180f, false, checkPaint)
-        shieldFill.color = Color.WHITE
-        shieldFill.alpha = 255
-        rect.set(
-            cx - sh * 0.42f, cy - sh * 0.10f,
-            cx + sh * 0.42f, cy + sh * 0.52f
-        )
-        canvas.drawRoundRect(
-            rect, sh * 0.10f, sh * 0.10f, shieldFill
-        )
-        shieldFill.color = 0xFF2563EB.toInt()
-        canvas.drawCircle(cx, cy + sh * 0.14f, sh * 0.11f, shieldFill)
-        rect.set(
-            cx - sh * 0.05f, cy + sh * 0.16f,
-            cx + sh * 0.05f, cy + sh * 0.40f
-        )
-        canvas.drawRect(rect, shieldFill)
-        // Swoosh sweeping across the shield.
-        path.reset()
-        path.moveTo(cx - half * 0.92f, cy + half * 0.30f)
-        path.quadTo(
-            cx - half * 0.10f, cy + half * 0.86f,
-            cx + half * 0.98f, cy - half * 0.34f
-        )
-        path.quadTo(
-            cx + half * 0.30f, cy + half * 0.78f,
-            cx - half * 0.92f, cy + half * 0.58f
-        )
-        path.close()
-        shieldFill.color = Color.WHITE
-        shieldFill.alpha = 235
-        canvas.drawPath(path, shieldFill)
-        // Thin long gradient progress bar: remaining proportion.
-        // LONG full-width bar (Sakib: Danger screen too must
-        // have a long animation) - nearly edge to edge.
-        val barL = w * 0.02f
-        val barR = w * 0.98f
-        barPaint.shader = null
-        barPaint.color = 0xFF26262E.toInt()
-        barPaint.alpha = 255
-        rect.set(barL, barY, barR, barY + barH)
-        canvas.drawRoundRect(rect, barH / 2f, barH / 2f, barPaint)
-        val fillR = barL + (barR - barL) * fraction
-        if (fillR > barL + 2f) {
-            barPaint.shader = barShader
-            rect.set(barL, barY, fillR, barY + barH)
-            canvas.drawRoundRect(
-                rect, barH / 2f, barH / 2f, barPaint
-            )
-            // Flowing shimmer travelling along the long bar.
-            val flowX = barL + ((now % 2200L) / 2200f) *
-                (fillR - barL)
-            glowPaint.alpha = 90
-            canvas.drawCircle(
-                flowX, barY + barH / 2f, barH * 0.95f, glowPaint
-            )
-            glowPaint.alpha = 110
-            canvas.drawCircle(
-                fillR, barY + barH / 2f, barH * 1.15f, glowPaint
-            )
-            glowPaint.alpha = 255
-            canvas.drawCircle(
-                fillR, barY + barH / 2f, barH * 0.55f, glowPaint
-            )
-        }
-        // ~20fps is plenty for a breathing pulse; 60fps full
-        // redraw saturated the A31 GPU/CPU (v3.2 hang fix).
-        if (running && remaining > 0L && isShown) {
-            postInvalidateDelayed(50L)
-        } else running = false
     }
 }
