@@ -96,8 +96,22 @@ class DangerService : AccessibilityService() {
                     if (pkg == packageName ||
                         Prefs.launchGracePkg(this@DangerService)
                             .isNotEmpty()) removeOverlay()
+                    trackDaily(pkg)
                     if (pkg.isNotEmpty() && pkg != packageName) {
                         evaluate(pkg, root?.className?.toString() ?: "")
+                    }
+                } else if (Prefs.dailyEnabled(this@DangerService)) {
+                    val root = rootInActiveWindow
+                    val pkg = root?.packageName?.toString() ?: ""
+                    trackDaily(pkg)
+                    if (pkg.isNotEmpty() && pkg != packageName) {
+                        evaluateDaily(pkg,
+                            root?.className?.toString() ?: "")
+                    }
+                    if (wasActive) {
+                        removeOverlay()
+                        Prefs.clearStale(this@DangerService)
+                        clearAllowedTasks()
                     }
                 } else if (wasActive) {
                     // Danger ended: session containment cleanup -
@@ -118,7 +132,11 @@ class DangerService : AccessibilityService() {
             }
             handler.postDelayed(
                 this,
-                if (Prefs.dangerActive(this@DangerService)) 300L else 5_000L
+                when {
+                    Prefs.dangerActive(this@DangerService) -> 300L
+                    Prefs.dailyEnabled(this@DangerService) -> 1_000L
+                    else -> 5_000L
+                }
             )
         }
     }
@@ -157,8 +175,16 @@ class DangerService : AccessibilityService() {
                 removeOverlay()
                 return
             }
-            if (!Prefs.dangerActive(this)) return
             val type = event.eventType
+            if (!Prefs.dangerActive(this)) {
+                if (Prefs.dailyEnabled(this) &&
+                    (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                        type == AccessibilityEvent.TYPE_WINDOWS_CHANGED)
+                ) {
+                    evaluateDaily(pkg, event.className?.toString() ?: "")
+                }
+                return
+            }
             if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
                 // Content changes NEVER block (v2.2 bounce root cause).
                 return
@@ -353,6 +379,14 @@ class DangerService : AccessibilityService() {
 
         val hardBlock = isLauncher(pkg) || isSettings(pkg) ||
             isRecents(pkg, cls)
+        val dailyPkg = resolveDailyPkg(pkg)
+        if (!hardBlock && dailyPkg != null &&
+            Prefs.dailyLimitReached(this, dailyPkg)
+        ) {
+            trail(pkg, "daily-limit")
+            launchDanger("daily-limit", pkg)
+            return
+        }
         if (!hardBlock && (isAllowedFamily(pkg) ||
                 essentials().contains(pkg))
         ) {
@@ -385,6 +419,78 @@ class DangerService : AccessibilityService() {
         trail(pkg, "blocked")
         Prefs.recordBlocked(this, pkg)
         launchDanger("blocked", pkg)
+    }
+
+
+    // ---- Daily App Time (v4.1, optional, off by default) ----
+    private var dailyFgPkg = ""
+    private var dailyLastAt = 0L
+    private var dailyCarryMs = 0L
+    private var lastDailyBlockAt = 0L
+
+    private fun resolveDailyPkg(pkg: String): String? {
+        if (Prefs.dailyLimitMinutes(this, pkg) > 0) return pkg
+        val r = root3(pkg)
+        if (r.count { it == '.' } < 2) return null
+        return Prefs.whitelist(this).firstOrNull {
+            root3(it) == r && Prefs.dailyLimitMinutes(this, it) > 0
+        }
+    }
+
+    private fun trackDaily(pkg: String) {
+        val now = System.currentTimeMillis()
+        if (!Prefs.dailyEnabled(this) || pkg.isEmpty() ||
+            pkg == packageName
+        ) {
+            dailyFgPkg = pkg; dailyLastAt = now; dailyCarryMs = 0L
+            return
+        }
+        val pm = getSystemService(Context.POWER_SERVICE)
+            as android.os.PowerManager
+        if (pkg == dailyFgPkg && dailyLastAt > 0L && pm.isInteractive) {
+            dailyCarryMs += (now - dailyLastAt).coerceIn(0L, 5_000L)
+            val secs = dailyCarryMs / 1_000L
+            if (secs > 0L) {
+                dailyCarryMs -= secs * 1_000L
+                resolveDailyPkg(pkg)?.let {
+                    Prefs.addDailyUsage(this, it, secs)
+                }
+            }
+        } else {
+            dailyCarryMs = 0L
+        }
+        dailyFgPkg = pkg; dailyLastAt = now
+    }
+
+    private fun evaluateDaily(pkg: String, className: String) {
+        if (!Prefs.dailyEnabled(this) ||
+            Prefs.dangerActive(this) || pkg == packageName
+        ) return
+        val cls = className.lowercase()
+        if (isCallWindow(pkg, cls) || isShadeWindow(pkg, cls) ||
+            pkg == "android" || pkg.contains("inputmethod") ||
+            pkg.contains("keyboard")
+        ) return
+        val dailyPkg = resolveDailyPkg(pkg) ?: return
+        if (!Prefs.dailyLimitReached(this, dailyPkg)) return
+        val now = System.currentTimeMillis()
+        if (now - lastDailyBlockAt < 800L) return
+        lastDailyBlockAt = now
+        trail(pkg, "daily-limit")
+        try {
+            startActivity(
+                Intent(this, DailyLimitActivity::class.java)
+                    .putExtra("pkg", dailyPkg)
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    )
+            )
+        } catch (e: Exception) {
+            Prefs.recordError(this, "dailyBlock", e)
+        }
     }
 
     private var lastTrailKey = ""
@@ -475,7 +581,10 @@ class DangerService : AccessibilityService() {
                 val safe = fg == packageName || fg == "android" ||
                     fg.contains("inputmethod") ||
                     fg.contains("keyboard") ||
-                    isAllowedFamily(fg) ||
+                    (isAllowedFamily(fg) &&
+                        !(resolveDailyPkg(fg)?.let {
+                            Prefs.dailyLimitReached(this, it)
+                        } ?: false)) ||
                     Prefs.launchGracePkg(this).isNotEmpty() ||
                     (essentials().contains(fg) && !isLauncher(fg) &&
                         !isSettings(fg) && !isRecents(fg, cls) &&

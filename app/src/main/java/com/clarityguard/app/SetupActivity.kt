@@ -182,7 +182,7 @@ class MainActivity : Activity() {
     private fun build() {
         root.removeAllViews()
         root.addView(label("Danger Guard", 30f, bold = true))
-        root.addView(label("Created by Ruhan", 12f, color = Color.parseColor("#5F6B7A")))
+        root.addView(label("Created by Ruhan  •  Version 4.1", 12f, color = Color.parseColor("#5F6B7A")))
         root.addView(label(
             "Danger Lock - Stay Focus Your Goal", 15f,
             color = Color.parseColor("#5F6B7A")
@@ -328,6 +328,69 @@ class MainActivity : Activity() {
             startFlow(mins)
         })
         root.addView(danger)
+
+        // Daily App Time (v4.1, OPTIONAL, off by default)
+        val daily = card()
+        daily.addView(label("Daily App Time (optional)", 18f, bold = true))
+        daily.addView(switchRow(
+            "Daily app time limit", Prefs.dailyEnabled(this)
+        ) {
+            Prefs.setDailyEnabled(this, it)
+            build()
+        })
+        if (Prefs.dailyEnabled(this)) {
+            daily.addView(label(
+                "Set a daily use limit per app. Counting starts " +
+                    "when this is ON. At the limit the app is " +
+                    "blocked until midnight. Other apps stay open.",
+                13f, color = Color.parseColor("#5F6B7A")
+            ))
+            val dailyApps = Prefs.whitelist(this)
+                .filter { it != packageName }
+                .map { it to Util.appLabel(this, it) }
+                .sortedBy { it.second.lowercase() }
+            if (dailyApps.isEmpty()) {
+                daily.addView(label(
+                    "Select allowed apps first, then set a limit " +
+                        "for each app here.", 14f,
+                    color = Color.parseColor("#5F6B7A")
+                ))
+                daily.addView(button("Select allowed apps") {
+                    startActivity(Intent(this, PickerActivity::class.java))
+                })
+            }
+            for ((pkg, appLabel) in dailyApps) {
+                val limit = Prefs.dailyLimitMinutes(this, pkg)
+                val usedMin = Prefs.dailyUsedSeconds(this, pkg) / 60L
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 10, 0, 10)
+                }
+                val col = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                col.addView(label(appLabel, 15f, bold = true))
+                col.addView(label(
+                    if (limit > 0)
+                        "Used today: ${usedMin}m / ${limit}m"
+                    else "No daily limit",
+                    13f, color = Color.parseColor("#5F6B7A")
+                ))
+                row.addView(col)
+                row.addView(Button(this).apply {
+                    text = if (limit > 0) "Change" else "Set limit"
+                    isAllCaps = false
+                    setOnClickListener {
+                        dailyLimitDialog(pkg, appLabel)
+                    }
+                })
+                daily.addView(row)
+            }
+        }
+        root.addView(daily)
         root.addView(label(
             "Unlimited: exit only by website Unlock Request. " +
                 "Offline = stays locked. " +
@@ -335,6 +398,42 @@ class MainActivity : Activity() {
                 "off-time counts.", 13f,
             color = Color.parseColor("#5F6B7A")
         ))
+    }
+
+    private fun dailyLimitDialog(pkg: String, appLabel: String) {
+        val current = Prefs.dailyLimitMinutes(this, pkg)
+        val input = EditText(this).apply {
+            hint = "Minutes per day (1-1440)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            if (current > 0) setText(current.toString())
+            setSelection(text.length)
+        }
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Daily limit: $appLabel")
+            .setMessage(
+                "How many minutes per day can $appLabel be used? " +
+                    "At the limit it is blocked until midnight."
+            )
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val mins = input.text.toString().toIntOrNull()
+                if (mins == null || mins !in 1..1440) {
+                    toast("Enter minutes between 1 and 1440.")
+                } else {
+                    Prefs.setDailyLimit(this, pkg, mins)
+                    toast("$appLabel: ${mins}m per day.")
+                    build()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+        if (current > 0) {
+            builder.setNeutralButton("Remove limit") { _, _ ->
+                Prefs.setDailyLimit(this, pkg, 0)
+                toast("$appLabel: daily limit removed.")
+                build()
+            }
+        }
+        builder.show()
     }
 
     private fun switchRow(

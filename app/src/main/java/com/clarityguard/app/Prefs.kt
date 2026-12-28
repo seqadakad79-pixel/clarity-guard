@@ -154,6 +154,76 @@ object Prefs {
         prefs(ctx).edit().putBoolean("danger_allow_sms", v).commit()
     }
 
+    // ---- Daily App Time (v4.1, OPTIONAL, off by default) ----
+    // Per-app daily use limit in minutes. Counting runs only while
+    // the toggle is ON and a limit is set for that app; usage resets
+    // at local midnight (date-keyed store, cleared on day change).
+    fun dailyEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("daily_enabled", false)
+    fun setDailyEnabled(ctx: Context, v: Boolean) {
+        prefs(ctx).edit().putBoolean("daily_enabled", v).commit()
+    }
+
+    private fun parseMap(raw: String?): MutableMap<String, Long> {
+        val out = HashMap<String, Long>()
+        for (part in (raw ?: "").split(";")) {
+            val i = part.lastIndexOf('=')
+            if (i <= 0) continue
+            val v = part.substring(i + 1).toLongOrNull() ?: continue
+            out[part.substring(0, i)] = v
+        }
+        return out
+    }
+    private fun encodeMap(map: Map<String, Long>): String =
+        map.entries.joinToString(";") { "${it.key}=${it.value}" }
+
+    /** Limit minutes for [pkg], 0 = no limit. */
+    fun dailyLimitMinutes(ctx: Context, pkg: String): Int =
+        (parseMap(prefs(ctx).getString("daily_limits", ""))
+            [pkg] ?: 0L).toInt()
+
+    fun setDailyLimit(ctx: Context, pkg: String, minutes: Int) {
+        val map = parseMap(prefs(ctx).getString("daily_limits", ""))
+        if (minutes <= 0) map.remove(pkg)
+        else map[pkg] = minutes.coerceIn(1, 1440).toLong()
+        prefs(ctx).edit().putString("daily_limits", encodeMap(map))
+            .commit()
+    }
+
+    private fun todayKey(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+
+    /** Usage map for today; a stored older date resets to empty. */
+    private fun usageToday(ctx: Context): MutableMap<String, Long> {
+        val p = prefs(ctx)
+        if (p.getString("daily_usage_date", "") != todayKey()) {
+            p.edit().putString("daily_usage_date", todayKey())
+                .putString("daily_usage", "").commit()
+            return HashMap()
+        }
+        return parseMap(p.getString("daily_usage", ""))
+    }
+
+    fun dailyUsedSeconds(ctx: Context, pkg: String): Long =
+        usageToday(ctx)[pkg] ?: 0L
+
+    fun addDailyUsage(ctx: Context, pkg: String, seconds: Long) {
+        if (seconds <= 0L) return
+        val map = usageToday(ctx)
+        map[pkg] = (map[pkg] ?: 0L) + seconds
+        prefs(ctx).edit().putString("daily_usage", encodeMap(map))
+            .apply()
+    }
+
+    /** True only when toggle ON, limit set, and today's use hit it. */
+    fun dailyLimitReached(ctx: Context, pkg: String): Boolean {
+        if (!dailyEnabled(ctx)) return false
+        val limit = dailyLimitMinutes(ctx, pkg)
+        if (limit <= 0) return false
+        return dailyUsedSeconds(ctx, pkg) >= limit * 60L
+    }
+
     // ---- Widgets (Danger page 2) ----
     fun widgetIds(ctx: Context): Set<Int> =
         (prefs(ctx).getString("danger_widget_ids", "") ?: "")

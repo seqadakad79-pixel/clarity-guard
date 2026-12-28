@@ -52,6 +52,14 @@
             android:theme="@style/Theme.ClarityGuard.Danger" />
 
         <activity
+            android:name=".DailyLimitActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="Daily limit"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.ClarityGuard.Danger" />
+
+        <activity
             android:name=".PickerActivity"
             android:exported="false"
             android:label="Select allowed apps" />

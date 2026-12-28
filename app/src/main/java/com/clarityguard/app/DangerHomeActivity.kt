@@ -387,11 +387,33 @@ class DangerHomeActivity : Activity() {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             })
+            if (Prefs.dailyEnabled(this@DangerHomeActivity)) {
+                val limit = Prefs.dailyLimitMinutes(
+                    this@DangerHomeActivity, pkg)
+                if (limit > 0) {
+                    val used = Prefs.dailyUsedSeconds(
+                        this@DangerHomeActivity, pkg) / 60L
+                    val left = (limit - used).coerceAtLeast(0L)
+                    cell.addView(text(
+                        if (left > 0L) "${left}m left today"
+                        else "Daily limit reached",
+                        10f, Color.parseColor("#8E8E93")
+                    ).apply {
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                }
+            }
             grid.addView(cell)
         }
     }
 
     private fun launchApp(pkg: String, label: String) {
+        if (Prefs.dailyLimitReached(this, pkg)) {
+            toast("$label: daily limit reached. " +
+                "Available after midnight.")
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - lastLaunchAt < 500L) return // rapid taps: nothing
         lastLaunchAt = now
