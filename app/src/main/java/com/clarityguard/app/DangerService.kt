@@ -73,23 +73,6 @@ class DangerService : AccessibilityService() {
                 val active = Prefs.dangerActive(this@DangerService)
                 if (active) {
                     warnBeforeEnd()
-                    pollAdminUnlock()
-                    // Custom Tab / link escape: the active window
-                    // can still report the allowed app while a
-                    // browser window sits on top. Scan every
-                    // window; any focused non-allowed app blocks.
-                    try {
-                        for (w in windows ?: emptyList()) {
-                            if (!w.isFocused && !w.isActive) continue
-                            val wp = w.root?.packageName?.toString()
-                                ?: continue
-                            if (wp.isNotEmpty() && wp != packageName) {
-                                evaluate(wp,
-                                    w.root?.className?.toString() ?: "")
-                            }
-                        }
-                    } catch (e: Exception) {
-                    }
                     killBackgroundSweep()
                     val root = rootInActiveWindow
                     val pkg = root?.packageName?.toString() ?: ""
@@ -189,8 +172,7 @@ class DangerService : AccessibilityService() {
                 // Content changes NEVER block (v2.2 bounce root cause).
                 return
             }
-            if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-                type != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
+            if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
             evaluate(pkg, event.className?.toString() ?: "")
         } catch (e: Exception) {
             Prefs.recordError(this, "event", e)
@@ -236,7 +218,6 @@ class DangerService : AccessibilityService() {
 
     /** Warning 1 minute before timed Danger ends. */
     private fun warnBeforeEnd() {
-        if (Prefs.dangerUnlimited(this)) return
         try {
             val end = Prefs.dangerEnd(this)
             val remaining = end - System.currentTimeMillis()
@@ -278,54 +259,6 @@ class DangerService : AccessibilityService() {
             }
         } catch (e: Exception) {
             Prefs.recordError(this, "warnBeforeEnd", e)
-        }
-    }
-
-    private fun isBrowserOrCustomTab(pkg: String, cls: String): Boolean =
-        cls.contains("customtab") || cls.contains("browser") ||
-            pkg in setOf(
-                "com.android.chrome", "com.chrome.beta",
-                "com.google.android.apps.chrome",
-                "org.mozilla.firefox", "com.opera.browser",
-                "com.opera.mini.native", "com.brave.browser",
-                "com.microsoft.emmx", "com.sec.android.app.sbrowser",
-                "com.coloros.browser", "com.heytap.browser",
-                "com.oppo.browser", "com.mi.globalbrowser",
-                "com.android.browser", "org.chromium.chrome"
-            )
-
-    private var lastAdminPollAt = 0L
-    private var adminPollInFlight = false
-    /** Poll panel ONLY after Unlock Request in this session.
-     *  Offline/error = stay locked. Approved = end Danger. */
-    private fun pollAdminUnlock() {
-        val now = System.currentTimeMillis()
-        if (!Prefs.unlockRequestedThisSession(this)) return
-        if (adminPollInFlight || now - lastAdminPollAt < 20_000L) return
-        lastAdminPollAt = now
-        adminPollInFlight = true
-        AdminApi.pollUnlockAsync(this) { unlock ->
-            adminPollInFlight = false
-            if (!unlock) return@pollUnlockAsync
-            handler.post {
-                try {
-                    if (!Prefs.dangerActive(this)) return@post
-                    trail("admin", "admin-unlock")
-                    Prefs.endDanger(this)
-                    cancelPendingRelaunch()
-                    removeOverlay()
-                    startActivity(
-                        Intent(this, MainActivity::class.java)
-                            .addFlags(
-                                Intent.FLAG_ACTIVITY_NEW_TASK or
-                                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-                            )
-                    )
-                } catch (e: Exception) {
-                    Prefs.recordError(this, "adminUnlock", e)
-                }
-            }
         }
     }
 
@@ -405,8 +338,7 @@ class DangerService : AccessibilityService() {
         // Settings / Recents / a known non-allowed USER app blocks.
         val gracePkg = Prefs.launchGracePkg(this)
         if (gracePkg.isNotEmpty() && !hardBlock &&
-            !isBrowserOrCustomTab(pkg, cls) &&
-            (root3(pkg) == root3(gracePkg) || !isKnownUserApp(pkg))
+            !isKnownUserApp(pkg)
         ) {
             removeOverlay()
             cancelPendingRelaunch()
@@ -422,7 +354,7 @@ class DangerService : AccessibilityService() {
     }
 
 
-    // ---- Daily App Time (v4.1, optional, off by default) ----
+    // ---- Daily App Time (v2.3.1, optional, off by default) ----
     private var dailyFgPkg = ""
     private var dailyLastAt = 0L
     private var dailyCarryMs = 0L
@@ -527,7 +459,9 @@ class DangerService : AccessibilityService() {
 
     private fun isKnownUserApp(pkg: String): Boolean = try {
         val ai = packageManager.getApplicationInfo(pkg, 0)
-        packageManager.getLaunchIntentForPackage(pkg) != null
+        val system = (ai.flags and
+            android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+        !system && packageManager.getLaunchIntentForPackage(pkg) != null
     } catch (e: Exception) {
         false
     }
@@ -632,7 +566,7 @@ class DangerService : AccessibilityService() {
         }
         try {
             val view = TextView(this).apply {
-                text = "Danger Guard\n\nDanger Lock is active - only " +
+                text = "Clarity Guard\n\nDanger Lock is active - only " +
                     "selected apps are allowed.\n\nStay Focus Your Goal"
                 setTextColor(Color.WHITE)
                 textSize = 20f

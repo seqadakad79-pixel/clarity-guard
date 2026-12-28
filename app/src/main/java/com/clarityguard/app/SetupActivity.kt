@@ -181,8 +181,8 @@ class MainActivity : Activity() {
 
     private fun build() {
         root.removeAllViews()
-        root.addView(label("Danger Guard", 30f, bold = true))
-        root.addView(label("Created by Ruhan  •  Version 4.1", 12f, color = Color.parseColor("#5F6B7A")))
+        root.addView(label("Clarity Guard", 30f, bold = true))
+        root.addView(label("Created by Ruhan  •  Version 2.3.1", 12f, color = Color.parseColor("#5F6B7A")))
         root.addView(label(
             "Danger Lock - Stay Focus Your Goal", 15f,
             color = Color.parseColor("#5F6B7A")
@@ -220,7 +220,7 @@ class MainActivity : Activity() {
                         )
                         .putExtra(
                             DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                            "Protects Danger Guard during Danger Lock."
+                            "Protects Clarity Guard during Danger Lock."
                         )
                 )
             } catch (e: Exception) {
@@ -261,8 +261,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
         }
         for ((text, mins) in listOf(
-            "1m" to 1L, "30m" to 30L, "1h" to 60L, "24h" to 1440L,
-            "Unlimited" to -1L
+            "1m" to 1L, "30m" to 30L, "1h" to 60L, "24h" to 1440L
         )) {
             presets.addView(Button(this).apply {
                 this.text = text
@@ -289,7 +288,7 @@ class MainActivity : Activity() {
         }
         danger.addView(presets)
         val etMinutes = EditText(this).apply {
-            hint = "Or type minutes (Unlimited = no timer)"
+            hint = "Or type minutes - max 1440 (24 hours)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(durationMinutes.toString())
         }
@@ -314,22 +313,27 @@ class MainActivity : Activity() {
             try {
                 startActivity(Intent(
                     "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-                toast("Allow Danger Guard to show notifications " +
+                toast("Allow Clarity Guard to show notifications " +
                     "on the Danger screen. Calls/SMS always come through.")
             } catch (e: Exception) {
                 toast("Settings > Notifications > Notification access")
             }
         })
+        danger.addView(button(
+            if (Prefs.hasPin(this)) "Change PIN" else "Set PIN"
+        ) { pinDialog(setNew = true) })
         danger.addView(button("Start Danger Lock", primary = true) {
-            val typed = etMinutes.text.toString().toLongOrNull()
-            val mins = if (durationMinutes <= 0L) -1L
-                else (typed ?: durationMinutes)
-                    .coerceIn(1L, 1440L)
-            startFlow(mins)
+            val mins = etMinutes.text.toString().toLongOrNull()
+                ?: durationMinutes
+            if (mins > 1440L) {
+                toast("Maximum is 1440 minutes (24 hours).")
+                etMinutes.setText("1440")
+            }
+            startFlow(mins.coerceIn(1L, 1440L))
         })
         root.addView(danger)
 
-        // Daily App Time (v4.1, OPTIONAL, off by default)
+        // Daily App Time (v2.3.1, OPTIONAL, off by default)
         val daily = card()
         daily.addView(label("Daily App Time (optional)", 18f, bold = true))
         daily.addView(switchRow(
@@ -392,8 +396,7 @@ class MainActivity : Activity() {
         }
         root.addView(daily)
         root.addView(label(
-            "Unlimited: exit only by website Unlock Request. " +
-                "Offline = stays locked. " +
+            "No exit until the timer ends - not even with the PIN. " +
                 "If the phone turns off, Danger resumes after restart; " +
                 "off-time counts.", 13f,
             color = Color.parseColor("#5F6B7A")
@@ -486,26 +489,22 @@ class MainActivity : Activity() {
                 "Without it Android can briefly flash the old home " +
                 "screen (Danger pulls you back, but the flash remains)."
         } else ""
-        val durText = if (minutes <= 0L)
-            "Danger Lock will run UNLIMITED. Exit only by " +
-                "website Unlock Request approved by admin. " +
-                "Offline = stays locked. "
-        else
-            "Danger Lock will run for $minutes minute(s), " +
-                "ending " + Util.endsAtFull(
-                    System.currentTimeMillis() + minutes * 60_000L
-                ) + ". "
         val builder = AlertDialog.Builder(this)
             .setTitle("Start Danger Lock?")
             .setMessage(
-                durText + "Only " + Prefs.whitelist(this).size +
-                    " selected app(s) plus Phone, emergency and " +
-                    "keyboard will work.\n\n" +
-                    "There is NO other exit." +
-                    batteryWarn + strongWarn
+                ("Danger Lock will run for $minutes minute(s), " +
+                        "ending " + Util.endsAtFull(
+                            System.currentTimeMillis() + minutes * 60_000L
+                        ) + ". Only " + Prefs.whitelist(this).size +
+                        " selected app(s) plus Phone, emergency and " +
+                        "keyboard will work.\n\n" +
+                        "There is NO exit until the timer ends."
+                ) + batteryWarn + strongWarn
             )
             .setPositiveButton("Start Danger Lock") { _, _ ->
-                doStart(minutes)
+                if (Prefs.hasPin(this)) {
+                    pinDialog(setNew = false) { doStart(minutes) }
+                } else doStart(minutes)
             }
             .setNegativeButton("Cancel", null)
         if (!Util.isDefaultHome(this)) {
@@ -864,7 +863,7 @@ class WarningActivity : Activity() {
 
     private fun engage() {
         if (cancelled) return
-        Prefs.startDanger(this, minutes)
+        Prefs.startDanger(this, minutes.coerceIn(1L, 1440L))
         startActivity(Intent(this, DangerHomeActivity::class.java))
         finish()
     }

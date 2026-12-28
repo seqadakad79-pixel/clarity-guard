@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
@@ -34,7 +33,7 @@
             android:name=".HomeActivity"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:label="Danger Guard Home"
+            android:label="Clarity Guard Home"
             android:launchMode="singleTask"
             android:theme="@style/Theme.ClarityGuard.Danger">
             <intent-filter>

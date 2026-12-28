@@ -119,7 +119,7 @@ class DangerHomeActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (Prefs.dangerActive(this)) {
-            toast("No exit. Use Unlock Request.")
+            toast("No exit until the timer ends.")
         } else {
             finish()
         }
@@ -190,15 +190,8 @@ class DangerHomeActivity : Activity() {
             )
             addView(appGrid(page = 0))
         })
-        page1.addView(supportRow())
-        page1.addView(text(
-            "Offline = stays locked  •  Device: " +
-                AdminApi.deviceCode(this),
-            11f, Color.parseColor("#8E8E93")))
         page1.addView(text("Stay Focus Your Goal", 14f, bold = true)
-            .apply { setPadding(0, 12, 0, 0) })
-        page1.addView(text("Created by Ruhan", 11f,
-            Color.parseColor("#8E8E93")))
+            .apply { setPadding(0, 16, 0, 0) })
 
         // Page 2
         page2 = column()
@@ -256,45 +249,6 @@ class DangerHomeActivity : Activity() {
         dots.addView(dot2)
         root.addView(dots)
         return root
-    }
-
-    private fun supportRow(): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, 14, 0, 6)
-        }
-        fun btn(label: String, action: () -> Unit) =
-            text(label, 14f, bold = true).apply {
-                setPadding(36, 20, 36, 20)
-                background =
-                    android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius = 40f
-                        setColor(Color.parseColor("#1C1C1E"))
-                    }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(10, 0, 10, 0) }
-                isClickable = true
-                setOnClickListener { action() }
-            }
-        row.addView(btn("Unlock Request") {
-            toast("Sending unlock request...")
-            AdminApi.unlockRequestAsync(this) { ok ->
-                runOnUiThread {
-                    toast(if (ok) "Request sent. Waiting for admin."
-                    else "Failed. Check internet, then Call admin.")
-                }
-            }
-        })
-        row.addView(btn("Call") {
-            try { startActivity(AdminApi.callIntent()) }
-            catch (e: Exception) {
-                toast("Call " + AdminApi.ADMIN_PHONE_DISPLAY)
-            }
-        })
-        return row
     }
 
     private var notifBoxView: LinearLayout? = null
@@ -525,12 +479,10 @@ class DangerHomeActivity : Activity() {
             tvClock.text = Util.clockDigital() + " " + Util.amPm()
             tvDate.text = Util.dateLine() + " - Dhaka"
             tvBattery.text = Util.batteryText(this)
-            tvRemaining.text = if (Prefs.dangerUnlimited(this))
-                "Unlimited" else "Ends in " +
+            tvRemaining.text = "Ends in " +
                 formatRemaining(remaining)
             val total = Prefs.dangerTotalMs(this)
-            ring.progress = if (Prefs.dangerUnlimited(this)) 1000
-            else if (total > 0) {
+            ring.progress = if (total > 0) {
                 ((remaining * 1000L) / total).toInt().coerceIn(0, 1000)
             } else 1000
             return true

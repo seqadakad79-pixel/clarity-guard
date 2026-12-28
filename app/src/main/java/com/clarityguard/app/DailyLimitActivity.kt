@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * Daily App Time block screen (v4.1, optional feature). Shown when
+ * Daily App Time block screen (v2.3.1, optional feature). Shown when
  * an app reaches its daily use limit while Danger Lock is OFF.
  * Only that app is blocked until midnight; Home and every other
  * app stay usable. During Danger Lock the Danger screen is used

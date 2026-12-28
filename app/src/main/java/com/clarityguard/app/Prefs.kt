@@ -40,25 +40,32 @@ object Prefs {
      * unlimited lock from v2.1 converts once to end at start+24h
      * (already past = ended), so nobody stays trapped forever.
      */
-    fun dangerUnlimited(ctx: Context): Boolean =
-        prefs(ctx).getBoolean("danger_unlimited", false)
-    fun dangerActive(ctx: Context): Boolean =
-        dangerUnlimited(ctx) ||
-            System.currentTimeMillis() < dangerEnd(ctx)
+    fun normalizeLegacy(ctx: Context) {
+        val p = prefs(ctx)
+        if (!p.getBoolean("danger_unlimited", false)) return
+        val started = p.getLong("danger_started_at", 0L)
+        val end = if (started > 0L) started + 24L * 3600_000L
+                  else System.currentTimeMillis()
+        p.edit().putBoolean("danger_unlimited", false)
+            .putLong("danger_end", end)
+            .putLong("danger_total_ms", 24L * 3600_000L)
+            .remove("pin_fail_count").remove("pin_lockout_until")
+            .commit()
+    }
+    fun dangerActive(ctx: Context): Boolean {
+        normalizeLegacy(ctx)
+        return System.currentTimeMillis() < dangerEnd(ctx)
+    }
     fun dangerTotalMs(ctx: Context): Long =
         prefs(ctx).getLong("danger_total_ms", 0L)
 
     fun startDanger(ctx: Context, minutes: Long) {
-        // minutes <= 0 = Unlimited (v4.0, Sakib). Exit only via
-        // website Unlock Request approved by admin. No PIN.
-        val unlimited = minutes <= 0L
-        val total = if (unlimited) 0L
-            else minutes.coerceIn(1L, 1440L) * 60_000L
+        // Max 24 hours (Sakib v2.2). No Unlimited, no PIN exit.
+        val total = minutes.coerceIn(1L, 1440L) * 60_000L
         prefs(ctx).edit()
-            .putBoolean("danger_unlimited", unlimited)
-            .remove("unlock_requested_at")
+            .putBoolean("danger_unlimited", false)
             .putLong("danger_started_at", System.currentTimeMillis())
-            .putLong("danger_end", if (unlimited) Long.MAX_VALUE / 4 else System.currentTimeMillis() + total)
+            .putLong("danger_end", System.currentTimeMillis() + total)
             .putLong("danger_total_ms", total)
             .putLong("warned_end_for", 0L)
             .commit() // commit: service must see it immediately
@@ -154,7 +161,7 @@ object Prefs {
         prefs(ctx).edit().putBoolean("danger_allow_sms", v).commit()
     }
 
-    // ---- Daily App Time (v4.1, OPTIONAL, off by default) ----
+    // ---- Daily App Time (v2.3.1, OPTIONAL, off by default) ----
     // Per-app daily use limit in minutes. Counting runs only while
     // the toggle is ON and a limit is set for that app; usage resets
     // at local midnight (date-keyed store, cleared on day change).
@@ -235,35 +242,6 @@ object Prefs {
     }
 
 
-
-    // ---- Admin unlock (website panel) ----
-    fun markUnlockRequested(ctx: Context) {
-        prefs(ctx).edit().putLong("unlock_requested_at",
-            System.currentTimeMillis()).commit()
-    }
-    fun unlockRequestedThisSession(ctx: Context): Boolean {
-        val req = prefs(ctx).getLong("unlock_requested_at", 0L)
-        return req > 0L && req >= dangerStartedAt(ctx)
-    }
-    fun userName(ctx: Context): String =
-        prefs(ctx).getString("user_name", "") ?: ""
-    fun userPhone(ctx: Context): String =
-        prefs(ctx).getString("user_phone", "") ?: ""
-    fun registeredAt(ctx: Context): Long =
-        prefs(ctx).getLong("admin_registered_at", 0L)
-    fun markRegistered(ctx: Context) {
-        prefs(ctx).edit().putLong("admin_registered_at",
-            System.currentTimeMillis()).apply()
-    }
-    fun challengeCookie(ctx: Context): String =
-        prefs(ctx).getString("challenge_cookie", "") ?: ""
-    fun setChallengeCookie(ctx: Context, cookie: String) {
-        prefs(ctx).edit().putString("challenge_cookie", cookie).apply()
-    }
-    fun recordDiag(ctx: Context, line: String) =
-        recordTrail(ctx, "admin", line.take(120))
-    fun recordUnlockDiag(ctx: Context, line: String) =
-        recordTrail(ctx, "unlock", line.take(120))
 
     // ---- Diagnostics (minimal) ----
     fun recordHeartbeat(ctx: Context) {
