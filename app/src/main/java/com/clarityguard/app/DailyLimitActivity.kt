@@ -63,7 +63,7 @@ class DailyLimitActivity : Activity() {
         })
         root.addView(t("Stay Focus Your Goal", 14f, bold = true)
             .apply { setPadding(0, 36, 0, 0) })
-        root.addView(t("Created by Ruhan", 11f,
+        root.addView(t("Created by Ruhan", 11f, color =
             Color.parseColor("#8E8E93")))
         setContentView(root)
     }
